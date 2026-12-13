@@ -44,7 +44,6 @@ export function NavigationOverlay({
   onRiderUpdate,
   onExit,
 }: NavigationOverlayProps) {
-  const isDark = theme === 'dark';
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
@@ -56,7 +55,6 @@ export function NavigationOverlay({
   const voiceEnabledRef = useRef(voiceEnabled);
   voiceEnabledRef.current = voiceEnabled;
 
-  // Screen Wake Lock API
   useEffect(() => {
     let wakeLock: WakeLockSentinel | null = null;
     const requestLock = async () => {
@@ -82,7 +80,6 @@ export function NavigationOverlay({
     };
   }, []);
 
-  // Watch live GPS or run demo simulation
   useEffect(() => {
     if (simulate) {
       let idx = 0;
@@ -248,45 +245,44 @@ export function NavigationOverlay({
   }, [navInfo.upcomingHazard]);
 
   const sample = navInfo.currentSample;
-  const riskColor = sample ? RISK_COLORS[sample.riskLevel] : '#10b981';
+  const riskColor = sample ? RISK_COLORS[sample.riskLevel] : '#1e6e43';
   const distDisplay =
     navInfo.distToManeuverM >= 1000
       ? `${(navInfo.distToManeuverM / 1000).toFixed(1)} km`
       : `${Math.max(10, Math.round(navInfo.distToManeuverM / 10) * 10)} m`;
 
-  const glassCard = isDark
-    ? 'border-white/14 bg-slate-900/82 text-slate-50 shadow-[0_20px_48px_rgba(0,0,0,0.55)]'
-    : 'border-white/75 bg-white/84 text-slate-900 shadow-[0_18px_44px_rgba(15,23,42,0.18)]';
-
   return (
-    <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between p-3 sm:p-4">
+    <div className="pointer-events-none fixed inset-0 z-40 flex flex-col justify-between p-3 sm:p-4">
       {/* TOP MANEUVER + HAZARD BANNERS */}
       <div className="pointer-events-auto mx-auto w-full max-w-lg space-y-2">
-        <div
-          className={`flex items-center gap-3 rounded-[24px] border px-4 py-3.5 backdrop-blur-2xl backdrop-saturate-150 ${glassCard}`}
-        >
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-500 text-white shadow-md shadow-emerald-500/30">
+        <div className="flex items-center gap-3 rounded-xl border px-4 py-3.5 mv-surface">
+          <div
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-white"
+            style={{ background: 'var(--go)' }}
+          >
             <Navigation2 className="h-6 w-6" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-2">
               <span className="text-xl font-black tabular-nums">{distDisplay}</span>
               {simulate && (
-                <span className="rounded-full bg-sky-500/18 px-2 py-0.5 text-[10px] font-bold uppercase text-sky-500">
+                <span
+                  className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                  style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
                   Demo
                 </span>
               )}
               {wakeLockActive && (
-                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-500">
+                <span
+                  className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                  style={{ background: 'rgba(30,110,67,0.14)', color: 'var(--go)' }}
+                >
                   Pantalla activa
                 </span>
               )}
             </div>
-            <p
-              className={`mt-0.5 line-clamp-2 text-sm font-semibold ${
-                isDark ? 'text-slate-200' : 'text-slate-700'
-              }`}
-            >
+            <p className="mt-0.5 line-clamp-2 text-sm font-semibold" style={{ color: 'var(--ink-2)' }}>
               {navInfo.nextManeuver?.instruction || 'Sigue la ruta marcada'}
             </p>
           </div>
@@ -294,26 +290,28 @@ export function NavigationOverlay({
             type="button"
             onClick={() => setVoiceEnabled((v) => !v)}
             aria-label={voiceEnabled ? 'Silenciar voz' : 'Activar voz'}
-            className={`rounded-2xl p-3 transition-colors ${
-              isDark ? 'bg-white/10 hover:bg-white/16' : 'bg-slate-900/[0.06] hover:bg-slate-900/12'
-            }`}
+            className="rounded-lg border p-3 cursor-pointer"
+            style={{ borderColor: 'var(--line)', background: 'var(--surface-2)' }}
           >
             {voiceEnabled ? (
-              <Volume2 className="h-5 w-5 text-sky-500" />
+              <Volume2 className="h-5 w-5" style={{ color: 'var(--accent)' }} />
             ) : (
-              <VolumeX className="h-5 w-5 text-slate-400" />
+              <VolumeX className="h-5 w-5" style={{ color: 'var(--ink-3)' }} />
             )}
           </button>
         </div>
 
         {gpsError && (
-          <div className="rounded-2xl border border-amber-500/40 bg-amber-500/18 px-4 py-2 text-xs font-semibold text-amber-500 backdrop-blur-xl">
+          <div
+            className="rounded-xl border px-4 py-2 text-xs font-bold mv-surface"
+            style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
+          >
             {gpsError}
           </div>
         )}
 
         {navInfo.upcomingHazard && (
-          <div className="flex items-center gap-2.5 rounded-2xl border border-orange-500/60 bg-orange-500/92 px-4 py-2.5 text-xs font-semibold text-white shadow-xl backdrop-blur-xl">
+          <div className="flex items-center gap-2.5 rounded-xl border border-orange-600 bg-orange-600 px-4 py-2.5 text-xs font-bold text-white shadow-xl">
             <AlertTriangle className="h-5 w-5 shrink-0" />
             <span>
               Viento {navInfo.upcomingHazard.relativeWindLabel.toLowerCase()}: rachas de{' '}
@@ -325,27 +323,24 @@ export function NavigationOverlay({
       </div>
 
       {/* BOTTOM MOTO COCKPIT HUD */}
-      <div
-        className={`pointer-events-auto mx-auto w-full max-w-lg rounded-[26px] border p-3.5 backdrop-blur-2xl backdrop-saturate-150 ${glassCard}`}
-      >
+      <div className="pointer-events-auto mx-auto w-full max-w-lg rounded-xl border p-3.5 mv-surface">
         <div className="flex items-center justify-between gap-2.5">
-          {/* Speedometer */}
           <div
-            className={`flex items-baseline gap-1 rounded-2xl px-3.5 py-2 ${
-              isDark ? 'bg-white/[0.07]' : 'bg-slate-900/[0.05]'
-            }`}
+            className="flex items-baseline gap-1 rounded-lg border px-3.5 py-2"
+            style={{ borderColor: 'var(--line)', background: 'var(--surface-2)' }}
           >
             <span className="text-3xl font-black tabular-nums">{rider?.speedKmh ?? 0}</span>
-            <span className="text-xs font-semibold text-slate-400">km/h</span>
+            <span className="text-xs font-bold" style={{ color: 'var(--ink-2)' }}>
+              km/h
+            </span>
           </div>
 
-          {/* Live Wind & Rain Pill */}
           {sample && (
             <div
-              className="flex flex-1 items-center justify-around rounded-2xl border px-3 py-2"
+              className="flex flex-1 items-center justify-around rounded-lg border px-3 py-2"
               style={{
-                borderColor: `${riskColor}55`,
-                backgroundColor: `${riskColor}15`,
+                borderColor: `${riskColor}66`,
+                backgroundColor: `${riskColor}14`,
               }}
             >
               <div className="flex items-center gap-1.5">
@@ -354,34 +349,30 @@ export function NavigationOverlay({
                   <div className="text-xs font-extrabold tabular-nums">
                     {Math.round(sample.windGustKmh)} km/h
                   </div>
-                  <div className={`text-[10px] ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                  <div className="text-[10px]" style={{ color: 'var(--ink-2)' }}>
                     {sample.relativeWindLabel}
                   </div>
                 </div>
               </div>
               <div className="flex items-center gap-1 text-xs font-bold tabular-nums">
-                <CloudRain className="h-4 w-4 text-sky-500" />
+                <CloudRain className="h-4 w-4 text-sky-600" />
                 {sample.precipitationProb}%
               </div>
             </div>
           )}
 
-          {/* Theme + Exit */}
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={onToggleTheme}
               title="Cambiar modo claro/oscuro"
-              className={`rounded-2xl p-3 transition-colors ${
-                isDark
-                  ? 'bg-white/10 hover:bg-white/16'
-                  : 'bg-slate-900/[0.06] hover:bg-slate-900/12'
-              }`}
+              className="rounded-lg border p-3 cursor-pointer"
+              style={{ borderColor: 'var(--line)', background: 'var(--surface-2)' }}
             >
-              {isDark ? (
-                <Sun className="h-5 w-5 text-amber-400" />
+              {theme === 'dark' ? (
+                <Sun className="h-5 w-5" style={{ color: 'var(--accent)' }} />
               ) : (
-                <Moon className="h-5 w-5 text-sky-500" />
+                <Moon className="h-5 w-5" style={{ color: 'var(--ink-2)' }} />
               )}
             </button>
             <button
@@ -390,7 +381,7 @@ export function NavigationOverlay({
                 if ('speechSynthesis' in window) window.speechSynthesis.cancel();
                 onExit();
               }}
-              className="flex items-center gap-1 rounded-2xl bg-red-500 px-3.5 py-3 text-sm font-bold text-white shadow-md shadow-red-500/25 hover:bg-red-400"
+              className="flex items-center gap-1 rounded-lg bg-red-600 px-3.5 py-3 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-red-500 cursor-pointer"
             >
               <X className="h-4 w-4" /> Salir
             </button>
@@ -398,20 +389,17 @@ export function NavigationOverlay({
         </div>
 
         <div
-          className={`mt-2 flex items-center justify-between px-1 text-xs ${
-            isDark ? 'text-slate-400' : 'text-slate-500'
-          }`}
+          className="mt-2 flex items-center justify-between px-1 text-xs tabular-nums"
+          style={{ color: 'var(--ink-2)' }}
         >
           <span>
-            Restan <strong className={isDark ? 'text-slate-100' : 'text-slate-900'}>{navInfo.remainingKm.toFixed(1)} km</strong> ·{' '}
-            <strong className={isDark ? 'text-slate-100' : 'text-slate-900'}>{navInfo.remainingMin} min</strong>
+            Restan <strong style={{ color: 'var(--ink)' }}>{navInfo.remainingKm.toFixed(1)} km</strong>{' '}
+            · <strong style={{ color: 'var(--ink)' }}>{navInfo.remainingMin} min</strong>
           </span>
           {sample && (
             <span>
               Sensación moto{' '}
-              <strong className={isDark ? 'text-slate-100' : 'text-slate-900'}>
-                {Math.round(sample.motoWindChillC)}°C
-              </strong>
+              <strong style={{ color: 'var(--ink)' }}>{Math.round(sample.motoWindChillC)}°C</strong>
             </span>
           )}
         </div>

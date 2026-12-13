@@ -98,7 +98,8 @@ function buildSampleAnchors(
   }
 
   const totalKm = Math.max(0.1, cumKm[cumKm.length - 1]);
-  const targetSamples = Math.max(4, Math.min(14, Math.round(totalKm / 12) + 2));
+  // Dense enough (~5–8 km) to support "Muy frecuente" marker density while keeping Open-Meteo batched fast
+  const targetSamples = Math.max(5, Math.min(20, Math.round(totalKm / 6) + 2));
   const stepKm = totalKm / (targetSamples - 1);
 
   const chosenIndices: number[] = [0];

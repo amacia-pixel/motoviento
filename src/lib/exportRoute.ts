@@ -3,6 +3,7 @@ import type {
   Place,
   RoutePreferences,
   TimeMode,
+  WindMarkerDensity,
   WindSensitivity,
 } from '../types';
 
@@ -88,6 +89,7 @@ export function buildShareUrl(origin: Place, dest: Place, prefs: RoutePreference
     url.searchParams.delete('tt');
   }
   url.searchParams.set('wp', prefs.windProfile);
+  url.searchParams.set('wd', prefs.windDensity);
   return url.toString();
 }
 
@@ -99,6 +101,7 @@ export function parseShareUrl(): {
   timeMode?: TimeMode;
   targetTime?: string;
   windProfile?: WindSensitivity;
+  windDensity?: WindMarkerDensity;
 } {
   const params = new URLSearchParams(window.location.search);
   const olat = Number(params.get('olat'));
@@ -114,6 +117,7 @@ export function parseShareUrl(): {
     timeMode?: TimeMode;
     targetTime?: string;
     windProfile?: WindSensitivity;
+    windDensity?: WindMarkerDensity;
   } = {};
 
   if (!Number.isNaN(olat) && !Number.isNaN(olon) && params.get('olat')) {
@@ -143,6 +147,11 @@ export function parseShareUrl(): {
   const wp = params.get('wp');
   if (wp === 'prudent' || wp === 'balanced' || wp === 'experienced') {
     result.windProfile = wp;
+  }
+
+  const wd = params.get('wd');
+  if (wd === 'very_high' || wd === 'high' || wd === 'medium' || wd === 'alerts_only') {
+    result.windDensity = wd;
   }
 
   return result;

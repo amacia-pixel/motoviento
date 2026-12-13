@@ -18,8 +18,8 @@ export default defineConfig({
         short_name: 'MotoViento',
         description:
           'Planificador y navegador GPS para moto con análisis de viento lateral, rachas, lluvia y sensación térmica en cada tramo.',
-        theme_color: '#0f172a',
-        background_color: '#0f172a',
+        theme_color: '#f3efe6',
+        background_color: '#f3efe6',
         display: 'standalone',
         orientation: 'portrait',
         lang: 'es',

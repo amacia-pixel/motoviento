@@ -13,6 +13,9 @@ export type TimeMode = 'now' | 'depart_at' | 'arrive_by';
 
 export type WindSensitivity = 'prudent' | 'balanced' | 'experienced';
 
+/** Ordered from most frequent wind markers to least frequent */
+export type WindMarkerDensity = 'very_high' | 'high' | 'medium' | 'alerts_only';
+
 export interface RoutePreferences {
   avoidHighways: boolean;
   avoidTolls: boolean;
@@ -20,6 +23,7 @@ export interface RoutePreferences {
   /** Local ISO string YYYY-MM-DDTHH:mm (used when timeMode !== 'now') */
   targetTime: string;
   windProfile: WindSensitivity;
+  windDensity: WindMarkerDensity;
 }
 
 export type RiskLevel = 'safe' | 'caution' | 'high' | 'danger';

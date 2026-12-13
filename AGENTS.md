@@ -5,7 +5,7 @@ PWA de planificación y navegación en moto con análisis de viento lateral, rac
 ## Stack
 
 - **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4 (`@tailwindcss/vite`).
-- **Mapa:** MapLibre GL JS con mapas vectoriales gratuitos de OpenFreeMap (sin API key; estilo `liberty` por defecto + `dark` para modo oscuro, con interfaz translúcida estilo Apple Maps sincronizada con el tema).
+- **Mapa:** MapLibre GL JS con mapas vectoriales gratuitos de OpenFreeMap (sin API key; estilo `liberty` por defecto + `dark` para modo oscuro, con interfaz editorial papel cálido / carbón mate inspirada en Reverso y Mi Colección).
 - **PWA:** `vite-plugin-pwa` (manifest + Service Worker con `autoUpdate`, `base: '/motoviento/'`).
 - **Tests:** Vitest (`npm test`).
 - **Despliegue:** GitHub Actions (`.github/workflows/deploy.yml`) hacia GitHub Pages en cada push a `main`.
@@ -25,6 +25,7 @@ PWA de planificación y navegación en moto con análisis de viento lateral, rac
 - `src/lib/weather.ts` — Muestreo de rutas por distancia/ETA, consulta por lotes a Open-Meteo y construcción de segmentos coloreados.
 - `src/lib/geocoding.ts` — Autocompletado y geocodificación inversa con Photon.
 - `src/lib/exportRoute.ts` — Enlaces a Google Maps (con waypoints intermedios), Waze, descarga GPX 1.1 y enlaces compartibles por URL.
+- `src/components/TopBar.tsx` — Barra superior fija con menú desplegable de perfil de rachas (`Prudente / Estándar / Experto`), frecuencia de indicadores en tramo (`Muy frecuente ~5 km` → `Frecuente ~12 km` → `Espaciada ~25 km` → `Solo alertas`) y selector de tema claro/oscuro (persistidos en `localStorage`).
 - `src/components/MotoMap.tsx` — Mapa MapLibre, segmentos coloreados, flechas de viento con popups y seguimiento GPS en marcha.
 - `src/components/RoutePanel.tsx` — Buscador, opciones (sin autovías/peajes, hora de salida), comparador de rutas y acciones.
 - `src/components/NavigationOverlay.tsx` — HUD en marcha con GPS (`watchPosition`), modo Demo, Screen Wake Lock y avisos por voz (`speechSynthesis`).

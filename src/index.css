@@ -1,6 +1,52 @@
 @import "tailwindcss";
 @import "maplibre-gl/dist/maplibre-gl.css";
 
+/*
+ * MotoViento — Lenguaje visual inspirado en Reverso y Mi Colección (papel cálido,
+ * carbón mate, tinta nítida, tipografía Archivo y acento ámbar) orientado a
+ * máxima legibilidad y usabilidad en mapa y móvil.
+ */
+:root,
+.theme-light {
+  --bg: #f3efe6;
+  --surface: rgba(250, 248, 243, 0.94);
+  --surface-solid: #faf8f3;
+  --surface-2: #eae5d9;
+  --surface-hover: #e3ddd0;
+  --ink: #161614;
+  --ink-2: #5d5952;
+  --ink-3: #857f74;
+  --line: #d6d0c4;
+  --line-strong: #161614;
+  --accent: #b45309;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(180, 83, 9, 0.12);
+  --go: #1e6e43;
+  --go-hover: #185a36;
+  --shadow: 0 12px 32px rgba(22, 22, 20, 0.14);
+  color-scheme: light;
+}
+
+.theme-dark {
+  --bg: #141412;
+  --surface: rgba(24, 24, 21, 0.92);
+  --surface-solid: #1c1c19;
+  --surface-2: #252521;
+  --surface-hover: #2e2e29;
+  --ink: #ecebe6;
+  --ink-2: #a09d93;
+  --ink-3: #706d65;
+  --line: rgba(236, 235, 230, 0.16);
+  --line-strong: #ecebe6;
+  --accent: #e3a857;
+  --accent-ink: #141412;
+  --accent-soft: rgba(227, 168, 87, 0.16);
+  --go: #2ea062;
+  --go-hover: #36b56f;
+  --shadow: 0 16px 40px rgba(0, 0, 0, 0.52);
+  color-scheme: dark;
+}
+
 @layer base {
   html,
   body,
@@ -11,9 +57,43 @@
     padding: 0;
     overflow: hidden;
     overscroll-behavior: none;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
   }
+}
+
+/* Tipografía editorial + técnica */
+.mv-rotulo {
+  font-stretch: 112%;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.mv-etiqueta {
+  font-size: 0.67rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+  color: var(--ink-2);
+}
+
+.mv-surface {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+}
+
+/* MapLibre controls positioned neatly below our fixed 48px top bar */
+.maplibregl-ctrl-top-right {
+  top: 54px !important;
+  right: 8px !important;
 }
 
 .maplibregl-ctrl-attrib {
@@ -22,58 +102,44 @@
 }
 
 .maplibregl-ctrl-group {
-  border-radius: 14px !important;
+  border-radius: 8px !important;
   overflow: hidden;
-  border: 1px solid rgba(148, 163, 184, 0.25) !important;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16) !important;
+  border: 1px solid var(--line) !important;
+  background: var(--surface-solid) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14) !important;
 }
 
-/* Adaptive Apple-style frosted popups */
-.theme-dark .maplibregl-popup-content {
-  background: rgba(15, 23, 42, 0.86) !important;
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  color: #f8fafc !important;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 16px !important;
+.theme-dark .maplibregl-ctrl-group button {
+  filter: invert(0.92);
+}
+
+/* Adaptive editorial popups */
+.maplibregl-popup-content {
+  background: var(--surface-solid) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 10px !important;
   padding: 12px 14px !important;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45) !important;
+  box-shadow: var(--shadow) !important;
 }
 
-.theme-dark .maplibregl-popup-tip {
-  border-top-color: rgba(15, 23, 42, 0.86) !important;
-  border-bottom-color: rgba(15, 23, 42, 0.86) !important;
-}
-
-.theme-light .maplibregl-popup-content {
-  background: rgba(255, 255, 255, 0.88) !important;
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  color: #0f172a !important;
-  border: 1px solid rgba(255, 255, 255, 0.75);
-  border-radius: 16px !important;
-  padding: 12px 14px !important;
-  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.16) !important;
-}
-
-.theme-light .maplibregl-popup-tip {
-  border-top-color: rgba(255, 255, 255, 0.88) !important;
-  border-bottom-color: rgba(255, 255, 255, 0.88) !important;
+.maplibregl-popup-tip {
+  border-top-color: var(--surface-solid) !important;
+  border-bottom-color: var(--surface-solid) !important;
 }
 
 .maplibregl-popup-close-button {
-  color: #64748b !important;
+  color: var(--ink-2) !important;
   font-size: 17px !important;
   padding: 4px 8px !important;
 }
 
-/* Custom subtle scrollbars */
 .moto-scroll::-webkit-scrollbar {
   width: 5px;
   height: 5px;
 }
 .moto-scroll::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
+  background: var(--line);
   border-radius: 9999px;
 }
 .moto-scroll::-webkit-scrollbar-track {

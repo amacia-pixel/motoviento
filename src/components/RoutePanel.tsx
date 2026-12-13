@@ -10,7 +10,6 @@ import {
   Compass,
   Download,
   ExternalLink,
-  Gauge,
   Loader2,
   Minus,
   Navigation,
@@ -18,7 +17,6 @@ import {
   Search,
   Share2,
   ShieldCheck,
-  SlidersHorizontal,
   Thermometer,
   Wind,
 } from 'lucide-react';
@@ -29,10 +27,9 @@ import type {
   RoutePreferences,
   TimeMode,
   WindSample,
-  WindSensitivity,
 } from '../types';
 import { PlaceSearchInput } from './PlaceSearchInput';
-import { compassLabel, RISK_COLORS, RISK_LABELS, WIND_PROFILES } from '../lib/windPhysics';
+import { compassLabel, RISK_COLORS, RISK_LABELS } from '../lib/windPhysics';
 import {
   buildGoogleMapsUrl,
   buildShareUrl,
@@ -41,7 +38,6 @@ import {
 } from '../lib/exportRoute';
 
 interface RoutePanelProps {
-  theme: 'dark' | 'light';
   origin: Place | null;
   destination: Place | null;
   prefs: RoutePreferences;
@@ -56,7 +52,6 @@ interface RoutePanelProps {
   onSwap: () => void;
   onRequestMyLocation: () => void;
   onChangePrefs: (next: RoutePreferences) => void;
-  onChangeWindProfile: (profile: WindSensitivity) => void;
   onCalculate: () => void;
   onSelectRoute: (id: string) => void;
   onFocusSample: (s: WindSample) => void;
@@ -112,7 +107,6 @@ const TIME_MODES: Array<{ id: TimeMode; label: string }> = [
 ];
 
 export function RoutePanel({
-  theme,
   origin,
   destination,
   prefs,
@@ -127,16 +121,12 @@ export function RoutePanel({
   onSwap,
   onRequestMyLocation,
   onChangePrefs,
-  onChangeWindProfile,
   onCalculate,
   onSelectRoute,
   onFocusSample,
   onStartNavigation,
 }: RoutePanelProps) {
-  const isDark = theme === 'dark';
-  // On mobile, start compact so >70% of the map stays visible!
   const [mobileSnap, setMobileSnap] = useState<MobileSnap>('compact');
-  const [showWindPanel, setShowWindPanel] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const touchStartYRef = useRef<number | null>(null);
@@ -145,9 +135,7 @@ export function RoutePanel({
   const selectedRoute = routes.find((r) => r.id === selectedRouteId) ?? routes[0] ?? null;
   const { dateStr, timeStr } = parseTargetParts(prefs.targetTime);
   const dayOffset = relativeDayOffset(dateStr);
-  const activeProfile = WIND_PROFILES[prefs.windProfile];
 
-  // Auto-snap to compact map-first view on mobile right after routes finish calculating
   useEffect(() => {
     if (routes.length > 0 && prevRoutesCountRef.current === 0) {
       setMobileSnap('compact');
@@ -224,98 +212,51 @@ export function RoutePanel({
     setMobileSnap('compact');
   };
 
-  const timeSummaryText =
-    prefs.timeMode === 'now'
-      ? 'Salir ahora'
-      : `${prefs.timeMode === 'arrive_by' ? 'Llegar' : 'Salir'} ${
-          dayOffset === 0 ? 'hoy' : dayOffset === 1 ? 'mañana' : dateStr.slice(5)
-        } ${timeStr}`;
-
-  // Apple Maps adaptive frosted-glass design tokens
-  const glassPanel = isDark
-    ? 'bg-slate-900/80 text-slate-50 border-white/12 shadow-[0_20px_56px_rgba(0,0,0,0.55)]'
-    : 'bg-white/82 text-slate-900 border-white/75 shadow-[0_18px_48px_rgba(15,23,42,0.16)]';
-  const surfaceInner = isDark
-    ? 'bg-white/[0.06] border-white/10'
-    : 'bg-slate-900/[0.045] border-slate-900/[0.07]';
-  const cardIdle = isDark
-    ? 'bg-white/[0.05] border-white/10 hover:bg-white/[0.08]'
-    : 'bg-white/65 border-slate-200/80 hover:bg-white/90';
-  const cardSelected = isDark
-    ? 'bg-sky-500/14 border-sky-400/70 shadow-[0_8px_24px_rgba(14,165,233,0.18)]'
-    : 'bg-white/95 border-sky-500/80 shadow-[0_10px_28px_rgba(14,165,233,0.16)]';
-  const textMuted = isDark ? 'text-slate-400' : 'text-slate-500';
-  const divider = isDark ? 'border-white/10' : 'border-slate-900/[0.08]';
-
   const isMobileCompact = mobileSnap === 'compact';
 
   return (
     <aside
-      className={`fixed bottom-0 left-0 right-0 z-20 flex flex-col border-t backdrop-blur-2xl backdrop-saturate-150 transition-all duration-300 rounded-t-[26px] md:bottom-4 md:left-4 md:right-auto md:top-4 md:w-[404px] md:rounded-[26px] md:border ${glassPanel} ${
-        isMobileCompact ? 'max-h-[42vh] md:max-h-none' : 'h-[82vh] md:h-auto'
+      className={`fixed bottom-0 left-0 right-0 z-20 flex flex-col border-t transition-all duration-300 rounded-t-2xl mv-surface md:bottom-4 md:left-4 md:right-auto md:top-[60px] md:w-[396px] md:rounded-xl md:border ${
+        isMobileCompact ? 'max-h-[42vh] md:max-h-none' : 'h-[calc(100vh-58px)] md:h-auto'
       }`}
     >
-      {/* Mobile drag handle & compact header */}
+      {/* Mobile drag bar + toggle */}
       <div
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
-        className="shrink-0 touch-none select-none md:touch-auto"
+        className="shrink-0 touch-none select-none md:hidden"
       >
-        <div className="flex justify-center pt-2 pb-1 md:hidden">
+        <div className="flex items-center justify-between px-4 pt-2 pb-1">
+          <div className="w-16" />
           <button
             type="button"
             aria-label={isMobileCompact ? 'Expandir panel' : 'Minimizar panel'}
             onClick={() => setMobileSnap((s) => (s === 'compact' ? 'expanded' : 'compact'))}
-            className={`h-1.5 w-11 rounded-full ${isDark ? 'bg-white/30' : 'bg-slate-900/20'}`}
+            className="h-1.5 w-11 rounded-full cursor-pointer"
+            style={{ background: 'var(--line)' }}
           />
-        </div>
-
-        {/* Desktop Header / Mobile Expanded Header */}
-        <div
-          className={`items-center justify-between px-4 pb-2.5 pt-1 md:pt-3.5 border-b ${divider} ${
-            isMobileCompact && selectedRoute ? 'hidden md:flex' : 'flex'
-          }`}
-        >
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-7 w-7 md:h-8 md:w-8 items-center justify-center rounded-[10px] md:rounded-[12px] bg-gradient-to-br from-sky-500 to-emerald-500 text-white shadow-md shadow-sky-500/25">
-              <Wind className="h-4 w-4 md:h-4.5 md:w-4.5 stroke-[2.4]" />
-            </div>
-            <div>
-              <h1 className="text-[14px] md:text-[15px] font-bold leading-none tracking-tight">
-                MotoViento
-              </h1>
-              <p className={`mt-0.5 text-[10px] md:text-[11px] ${textMuted}`}>
-                Perfil {activeProfile.label} · {timeSummaryText}
-              </p>
-            </div>
-          </div>
-
           <button
             type="button"
             onClick={() => setMobileSnap((s) => (s === 'compact' ? 'expanded' : 'compact'))}
-            className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors md:hidden ${
-              isDark
-                ? 'bg-white/10 text-slate-100 hover:bg-white/15'
-                : 'bg-slate-900/[0.07] text-slate-700 hover:bg-slate-900/12'
-            }`}
+            className="flex items-center gap-0.5 text-[11px] font-bold uppercase tracking-wider cursor-pointer"
+            style={{ color: 'var(--ink-2)' }}
           >
             {isMobileCompact ? (
               <>
-                Opciones <ChevronUp className="h-3.5 w-3.5" />
+                Más <ChevronUp className="h-3.5 w-3.5" />
               </>
             ) : (
               <>
-                Ver mapa <ChevronDown className="h-3.5 w-3.5" />
+                Mapa <ChevronDown className="h-3.5 w-3.5" />
               </>
             )}
           </button>
         </div>
       </div>
 
-      {/* MOBILE COMPACT ROUTE SUMMARY (shown on mobile when routes are loaded & sheet is compact -> >68% map visible!) */}
+      {/* MOBILE COMPACT ROUTE SUMMARY (leaves >80% of map visible!) */}
       {isMobileCompact && selectedRoute && (
         <div className="px-3.5 pb-3.5 pt-1 space-y-2.5 md:hidden">
-          {/* Quick route switcher pills + Search/Expand button */}
           <div className="flex items-center gap-1.5 overflow-x-auto moto-scroll pb-0.5">
             {routes.map((r, idx) => {
               const active = r.id === selectedRoute.id;
@@ -325,19 +266,18 @@ export function RoutePanel({
                   key={r.id}
                   type="button"
                   onClick={() => onSelectRoute(r.id)}
-                  className={`shrink-0 flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-all ${
-                    active
-                      ? isDark
-                        ? 'border-sky-400 bg-sky-500/20 text-white'
-                        : 'border-sky-500 bg-sky-500/12 text-slate-900'
-                      : isDark
-                        ? 'border-white/10 bg-white/[0.06] text-slate-300'
-                        : 'border-slate-200 bg-white/75 text-slate-600'
-                  }`}
+                  className="shrink-0 flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer"
+                  style={{
+                    borderColor: active ? 'var(--line-strong)' : 'var(--line)',
+                    background: active ? 'var(--surface-2)' : 'var(--surface-solid)',
+                    color: 'var(--ink)',
+                  }}
                 >
                   <span className="h-2 w-2 rounded-full" style={{ backgroundColor: col }} />
                   <span>{idx === 0 ? 'Óptima' : r.avoidedHighways ? 'Secundarias' : `Alt. ${idx}`}</span>
-                  <span style={{ color: col }}>{r.safetyScore}</span>
+                  <span className="tabular-nums" style={{ color: col }}>
+                    {r.safetyScore}
+                  </span>
                 </button>
               );
             })}
@@ -345,22 +285,24 @@ export function RoutePanel({
               type="button"
               onClick={() => setMobileSnap('expanded')}
               aria-label="Editar búsqueda y opciones"
-              className={`ml-auto shrink-0 flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
-                isDark
-                  ? 'border-white/12 bg-white/10 text-slate-200'
-                  : 'border-slate-200 bg-white/85 text-slate-700'
-              }`}
+              className="ml-auto shrink-0 flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold cursor-pointer"
+              style={{
+                borderColor: 'var(--line)',
+                background: 'var(--surface-solid)',
+                color: 'var(--ink-2)',
+              }}
             >
               <Search className="h-3 w-3" /> Editar
             </button>
           </div>
 
-          {/* Active route headline + GPS CTA */}
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="flex items-baseline gap-1.5">
                 <span className="text-lg font-black tabular-nums">{selectedRoute.durationMin} min</span>
-                <span className={`text-xs font-medium ${textMuted}`}>· {selectedRoute.distanceKm} km</span>
+                <span className="text-xs font-semibold tabular-nums" style={{ color: 'var(--ink-2)' }}>
+                  · {selectedRoute.distanceKm} km
+                </span>
                 <span
                   className="text-xs font-bold"
                   style={{ color: RISK_COLORS[selectedRoute.overallRisk] }}
@@ -368,7 +310,10 @@ export function RoutePanel({
                   · {RISK_LABELS[selectedRoute.overallRisk]}
                 </span>
               </div>
-              <div className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] ${textMuted}`}>
+              <div
+                className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] tabular-nums"
+                style={{ color: 'var(--ink-2)' }}
+              >
                 <span>
                   {selectedRoute.departureLabel}→{selectedRoute.arrivalLabel}
                 </span>
@@ -378,56 +323,45 @@ export function RoutePanel({
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => onStartNavigation(false)}
-                className="flex items-center gap-1.5 rounded-2xl bg-emerald-500 px-3.5 py-2.5 text-xs font-bold text-white shadow-md shadow-emerald-500/25 active:scale-95"
-              >
-                <Navigation className="h-3.5 w-3.5 fill-white" />
-                GPS
-              </button>
-              <button
-                type="button"
-                onClick={() => setMobileSnap('expanded')}
-                className={`flex items-center gap-0.5 rounded-2xl border px-2.5 py-2.5 text-xs font-semibold ${
-                  isDark
-                    ? 'border-white/12 bg-white/10 text-slate-200'
-                    : 'border-slate-200 bg-white/85 text-slate-700'
-                }`}
-              >
-                Más <ChevronUp className="h-3.5 w-3.5" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => onStartNavigation(false)}
+              className="flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition-opacity active:opacity-85 cursor-pointer"
+              style={{ background: 'var(--go)' }}
+            >
+              <Navigation className="h-3.5 w-3.5 fill-white" />
+              GPS
+            </button>
           </div>
         </div>
       )}
 
-      {/* Search Group (Always shown on desktop; on mobile shown when no routes yet OR when expanded) */}
+      {/* Non-clipped Search Group */}
       <div
-        className={`shrink-0 px-4 pt-2.5 ${
+        className={`shrink-0 px-3.5 pt-2.5 md:pt-3.5 ${
           isMobileCompact && selectedRoute ? 'hidden md:block' : 'block'
         }`}
       >
-        <div className={`relative rounded-2xl border ${surfaceInner}`}>
+        <div
+          className="relative rounded-xl border"
+          style={{ borderColor: 'var(--line)', background: 'var(--surface-2)' }}
+        >
           <PlaceSearchInput
             placeholder="Origen (calle, ciudad o GPS)"
             value={origin}
             onSelect={onChangeOrigin}
             accentColor="emerald"
-            theme={theme}
             bias={mapCenterBias}
             onRequestMyLocation={onRequestMyLocation}
             locating={locating}
             onFocusInput={() => setMobileSnap('expanded')}
           />
-          <div className={`mx-3.5 border-t ${divider}`} />
+          <div className="mx-3 border-t" style={{ borderColor: 'var(--line)' }} />
           <PlaceSearchInput
             placeholder="Destino (calle o toca en el mapa)"
             value={destination}
             onSelect={onChangeDestination}
-            accentColor="sky"
-            theme={theme}
+            accentColor="amber"
             bias={origin ?? mapCenterBias}
             onFocusInput={() => setMobileSnap('expanded')}
           />
@@ -436,18 +370,19 @@ export function RoutePanel({
               type="button"
               title="Intercambiar origen y destino"
               onClick={onSwap}
-              className={`absolute right-11 top-1/2 -translate-y-1/2 z-10 rounded-full border p-1.5 shadow-md transition-transform active:scale-95 ${
-                isDark
-                  ? 'border-white/15 bg-slate-800/95 text-slate-200 hover:text-white'
-                  : 'border-slate-200 bg-white/95 text-slate-600 hover:text-slate-900'
-              }`}
+              className="absolute right-11 top-1/2 -translate-y-1/2 z-10 rounded-md border p-1.5 shadow-sm transition-transform active:scale-95 cursor-pointer"
+              style={{
+                borderColor: 'var(--line)',
+                background: 'var(--surface-solid)',
+                color: 'var(--ink)',
+              }}
             >
               <ArrowUpDown className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
 
-        {/* Mobile Compact Quick Action Row (when no routes calculated yet) */}
+        {/* Mobile Compact Quick Action Row (before routes exist) */}
         {isMobileCompact && !selectedRoute && (
           <div className="flex items-center gap-2 py-2.5 md:hidden">
             {origin && destination ? (
@@ -455,7 +390,8 @@ export function RoutePanel({
                 type="button"
                 onClick={handleCalculateClick}
                 disabled={loading}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-sky-500/25 disabled:opacity-50"
+                className="flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider disabled:opacity-45 cursor-pointer"
+                style={{ background: 'var(--ink)', color: 'var(--bg)' }}
               >
                 {loading ? (
                   <>
@@ -468,14 +404,15 @@ export function RoutePanel({
                 )}
               </button>
             ) : (
-              <div className={`flex-1 text-[11px] ${textMuted}`}>
-                Toca en el mapa para marcar tu destino o pulsa{' '}
+              <div className="flex-1 text-[11px]" style={{ color: 'var(--ink-2)' }}>
+                Toca en el mapa tu destino o pulsa{' '}
                 <button
                   type="button"
                   onClick={() => setMobileSnap('expanded')}
-                  className="font-semibold text-sky-500 underline"
+                  className="font-bold underline underline-offset-2 cursor-pointer"
+                  style={{ color: 'var(--accent)' }}
                 >
-                  Opciones
+                  Más opciones
                 </button>
                 .
               </div>
@@ -484,18 +421,21 @@ export function RoutePanel({
         )}
       </div>
 
-      {/* Full Scrollable Body (Always visible on desktop; on mobile visible ONLY when expanded) */}
+      {/* Full Scrollable Body */}
       <div
-        className={`flex-1 overflow-y-auto px-4 py-3 space-y-3 moto-scroll ${
+        className={`flex-1 overflow-y-auto px-3.5 py-3 space-y-3 moto-scroll ${
           isMobileCompact ? 'hidden md:block' : 'block'
         }`}
       >
-        {/* Google Maps–style Time Selector */}
-        <div className={`rounded-2xl border p-2.5 space-y-2.5 ${surfaceInner}`}>
+        {/* Schedule + Road Options Card */}
+        <div
+          className="rounded-xl border p-2.5 space-y-2.5"
+          style={{ borderColor: 'var(--line)', background: 'var(--surface-2)' }}
+        >
+          {/* Google Maps–style 3-way Time Mode */}
           <div
-            className={`grid grid-cols-3 gap-1 rounded-xl p-1 ${
-              isDark ? 'bg-black/25' : 'bg-slate-900/[0.06]'
-            }`}
+            className="grid grid-cols-3 gap-1 rounded-lg border p-0.5"
+            style={{ borderColor: 'var(--line)', background: 'var(--surface-solid)' }}
           >
             {TIME_MODES.map((m) => {
               const active = prefs.timeMode === m.id;
@@ -504,15 +444,11 @@ export function RoutePanel({
                   key={m.id}
                   type="button"
                   onClick={() => handleTimeModeChange(m.id)}
-                  className={`rounded-lg py-1.5 text-[11px] font-semibold transition-all ${
-                    active
-                      ? isDark
-                        ? 'bg-slate-700 text-white shadow-sm'
-                        : 'bg-white text-slate-900 shadow-sm'
-                      : isDark
-                        ? 'text-slate-400 hover:text-slate-200'
-                        : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                  className="rounded-md py-1.5 text-[11px] font-bold transition-colors cursor-pointer"
+                  style={{
+                    background: active ? 'var(--ink)' : 'transparent',
+                    color: active ? 'var(--bg)' : 'var(--ink-2)',
+                  }}
                 >
                   {m.label}
                 </button>
@@ -527,22 +463,24 @@ export function RoutePanel({
                   { offset: 0, label: 'Hoy' },
                   { offset: 1, label: 'Mañana' },
                   { offset: 2, label: 'Pasado' },
-                ].map((d) => (
-                  <button
-                    key={d.offset}
-                    type="button"
-                    onClick={() => setDayOffset(d.offset)}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                      dayOffset === d.offset
-                        ? 'bg-sky-500 text-white shadow-sm'
-                        : isDark
-                          ? 'bg-white/8 text-slate-300 hover:bg-white/14'
-                          : 'bg-white/80 text-slate-700 hover:bg-white'
-                    }`}
-                  >
-                    {d.label}
-                  </button>
-                ))}
+                ].map((d) => {
+                  const active = dayOffset === d.offset;
+                  return (
+                    <button
+                      key={d.offset}
+                      type="button"
+                      onClick={() => setDayOffset(d.offset)}
+                      className="rounded-md border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer"
+                      style={{
+                        borderColor: active ? 'var(--accent)' : 'var(--line)',
+                        background: active ? 'var(--accent)' : 'var(--surface-solid)',
+                        color: active ? 'var(--accent-ink)' : 'var(--ink)',
+                      }}
+                    >
+                      {d.label}
+                    </button>
+                  );
+                })}
                 <input
                   type="date"
                   aria-label="Fecha"
@@ -553,17 +491,18 @@ export function RoutePanel({
                     e.target.value &&
                     onChangePrefs({ ...prefs, targetTime: `${e.target.value}T${timeStr}` })
                   }
-                  className={`ml-auto w-[118px] rounded-xl border px-2 py-1 text-[11px] font-medium focus:border-sky-500 focus:outline-none ${
-                    isDark
-                      ? 'border-white/12 bg-slate-950/60 text-slate-100 [color-scheme:dark]'
-                      : 'border-slate-200 bg-white/90 text-slate-800'
-                  }`}
+                  className="ml-auto w-[118px] rounded-md border px-2 py-1 text-[11px] font-semibold focus:outline-none"
+                  style={{
+                    borderColor: 'var(--line)',
+                    background: 'var(--surface-solid)',
+                    color: 'var(--ink)',
+                  }}
                 />
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <span className={`flex items-center gap-1.5 text-xs font-medium ${textMuted}`}>
-                  <Clock className="h-3.5 w-3.5 text-sky-500" />
+                <span className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--ink-2)' }}>
+                  <Clock className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
                   {prefs.timeMode === 'arrive_by' ? 'Llegar antes de:' : 'Hora de salida:'}
                 </span>
                 <div className="flex items-center gap-1">
@@ -576,11 +515,12 @@ export function RoutePanel({
                         targetTime: addMinutesToIso(prefs.targetTime, -30),
                       })
                     }
-                    className={`rounded-lg p-1.5 transition-colors ${
-                      isDark
-                        ? 'bg-white/10 text-slate-200 hover:bg-white/16'
-                        : 'bg-white/90 text-slate-700 hover:bg-white shadow-xs'
-                    }`}
+                    className="rounded-md border p-1.5 cursor-pointer"
+                    style={{
+                      borderColor: 'var(--line)',
+                      background: 'var(--surface-solid)',
+                      color: 'var(--ink)',
+                    }}
                   >
                     <Minus className="h-3.5 w-3.5" />
                   </button>
@@ -592,11 +532,12 @@ export function RoutePanel({
                       e.target.value &&
                       onChangePrefs({ ...prefs, targetTime: `${dateStr}T${e.target.value}` })
                     }
-                    className={`rounded-xl border px-2.5 py-1 text-xs font-bold tabular-nums focus:border-sky-500 focus:outline-none ${
-                      isDark
-                        ? 'border-white/12 bg-slate-950/60 text-white [color-scheme:dark]'
-                        : 'border-slate-200 bg-white/95 text-slate-900'
-                    }`}
+                    className="rounded-md border px-2.5 py-1 text-xs font-bold tabular-nums focus:outline-none"
+                    style={{
+                      borderColor: 'var(--line)',
+                      background: 'var(--surface-solid)',
+                      color: 'var(--ink)',
+                    }}
                   />
                   <button
                     type="button"
@@ -607,11 +548,12 @@ export function RoutePanel({
                         targetTime: addMinutesToIso(prefs.targetTime, 30),
                       })
                     }
-                    className={`rounded-lg p-1.5 transition-colors ${
-                      isDark
-                        ? 'bg-white/10 text-slate-200 hover:bg-white/16'
-                        : 'bg-white/90 text-slate-700 hover:bg-white shadow-xs'
-                    }`}
+                    className="rounded-md border p-1.5 cursor-pointer"
+                    style={{
+                      borderColor: 'var(--line)',
+                      background: 'var(--surface-solid)',
+                      color: 'var(--ink)',
+                    }}
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </button>
@@ -620,114 +562,42 @@ export function RoutePanel({
             </div>
           )}
 
-          {/* Filter chips + Wind sensitivity */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          {/* Road filter toggles */}
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() =>
                 onChangePrefs({ ...prefs, avoidHighways: !prefs.avoidHighways })
               }
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                prefs.avoidHighways
-                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-500'
-                  : isDark
-                    ? 'border-white/12 bg-white/[0.06] text-slate-300 hover:bg-white/10'
-                    : 'border-slate-200/90 bg-white/80 text-slate-600 hover:bg-white'
-              }`}
+              className="rounded-md border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer"
+              style={{
+                borderColor: prefs.avoidHighways ? 'var(--line-strong)' : 'var(--line)',
+                background: prefs.avoidHighways ? 'var(--ink)' : 'var(--surface-solid)',
+                color: prefs.avoidHighways ? 'var(--bg)' : 'var(--ink-2)',
+              }}
             >
               {prefs.avoidHighways ? '✓ ' : ''}Sin autovías
             </button>
             <button
               type="button"
               onClick={() => onChangePrefs({ ...prefs, avoidTolls: !prefs.avoidTolls })}
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                prefs.avoidTolls
-                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-500'
-                  : isDark
-                    ? 'border-white/12 bg-white/[0.06] text-slate-300 hover:bg-white/10'
-                    : 'border-slate-200/90 bg-white/80 text-slate-600 hover:bg-white'
-              }`}
+              className="rounded-md border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer"
+              style={{
+                borderColor: prefs.avoidTolls ? 'var(--line-strong)' : 'var(--line)',
+                background: prefs.avoidTolls ? 'var(--ink)' : 'var(--surface-solid)',
+                color: prefs.avoidTolls ? 'var(--bg)' : 'var(--ink-2)',
+              }}
             >
               {prefs.avoidTolls ? '✓ ' : ''}Sin peajes
             </button>
-            <button
-              type="button"
-              onClick={() => setShowWindPanel((v) => !v)}
-              className={`ml-auto flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                showWindPanel
-                  ? 'border-sky-500/60 bg-sky-500/15 text-sky-500'
-                  : isDark
-                    ? 'border-white/12 bg-white/[0.06] text-slate-300 hover:bg-white/10'
-                    : 'border-slate-200/90 bg-white/80 text-slate-600 hover:bg-white'
-              }`}
-            >
-              <SlidersHorizontal className="h-3 w-3" />
-              {activeProfile.label}
-            </button>
           </div>
-
-          {showWindPanel && (
-            <div
-              className={`rounded-xl border p-2.5 space-y-2 ${
-                isDark ? 'border-white/10 bg-black/25' : 'border-slate-200/80 bg-white/75'
-              }`}
-            >
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="flex items-center gap-1 font-semibold">
-                  <Gauge className="h-3.5 w-3.5 text-sky-500" /> Sensibilidad al viento
-                </span>
-                <span className={textMuted}>{activeProfile.shortDesc}</span>
-              </div>
-              <div className="grid grid-cols-3 gap-1">
-                {(['prudent', 'balanced', 'experienced'] as WindSensitivity[]).map((id) => {
-                  const prof = WIND_PROFILES[id];
-                  const active = prefs.windProfile === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => onChangeWindProfile(id)}
-                      className={`rounded-lg py-1.5 text-[11px] font-semibold transition-all ${
-                        active
-                          ? 'bg-sky-500 text-white shadow-sm'
-                          : isDark
-                            ? 'bg-white/8 text-slate-300 hover:bg-white/14'
-                            : 'bg-slate-900/[0.06] text-slate-700 hover:bg-slate-900/10'
-                      }`}
-                    >
-                      {prof.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className={`grid grid-cols-3 gap-1 text-center text-[10px] ${textMuted}`}>
-                <div>
-                  <span className="font-bold text-yellow-500">Moderado</span>
-                  <div>
-                    ≥{activeProfile.cautionCross} lat · {activeProfile.cautionGust} racha
-                  </div>
-                </div>
-                <div>
-                  <span className="font-bold text-orange-500">Precaución</span>
-                  <div>
-                    ≥{activeProfile.highCross} lat · {activeProfile.highGust} racha
-                  </div>
-                </div>
-                <div>
-                  <span className="font-bold text-red-500">Peligroso</span>
-                  <div>
-                    ≥{activeProfile.dangerCross} lat · {activeProfile.dangerGust} racha
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
 
           <button
             type="button"
             onClick={handleCalculateClick}
             disabled={!origin || !destination || loading}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-sky-500/25 hover:bg-sky-400 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 transition-all"
+            className="flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider transition-opacity hover:opacity-90 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+            style={{ background: 'var(--ink)', color: 'var(--bg)' }}
           >
             {loading ? (
               <>
@@ -743,22 +613,26 @@ export function RoutePanel({
           </button>
         </div>
 
-        {/* Empty-state hint (desktop only) */}
+        {/* Empty-state editorial guide (desktop) */}
         {!error && routes.length === 0 && !loading && (
-          <div className={`hidden md:block rounded-2xl border p-3.5 text-xs leading-relaxed ${surfaceInner} ${textMuted}`}>
-            <p className={`font-semibold mb-1 ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
-              Planifica tu ruta sin sustos de viento
+          <div
+            className="hidden md:block rounded-xl border p-3.5 text-xs leading-relaxed"
+            style={{ borderColor: 'var(--line)', background: 'var(--surface-solid)', color: 'var(--ink-2)' }}
+          >
+            <p className="mv-etiqueta mb-1.5" style={{ color: 'var(--accent)' }}>
+              Planificación con viento real
             </p>
             <p>
-              Busca cualquier <strong>calle o ciudad</strong>, elige si quieres salir ahora o{' '}
-              <strong>llegar a una hora concreta</strong>, o toca directamente en el mapa.
+              Busca cualquier <strong style={{ color: 'var(--ink)' }}>calle o ciudad</strong>, elige
+              hora de salida o llegada, o toca directamente en el mapa. Ajusta el perfil de rachas y
+              la frecuencia de avisos desde el menú superior.
             </p>
           </div>
         )}
 
         {/* Error banner */}
         {error && (
-          <div className="flex items-start gap-2 rounded-2xl border border-red-500/40 bg-red-500/12 p-3 text-xs font-medium text-red-500">
+          <div className="flex items-start gap-2 rounded-xl border border-red-600/40 bg-red-600/10 p-3 text-xs font-semibold text-red-600 dark:text-red-400">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
@@ -767,11 +641,14 @@ export function RoutePanel({
         {/* Candidate Routes Comparison */}
         {routes.length > 0 && (
           <div className="space-y-2">
-            <div className="flex items-center justify-between px-0.5">
-              <h2 className={`text-[11px] font-bold uppercase tracking-wider ${textMuted}`}>
-                Rutas ({routes.length})
-              </h2>
-              <span className={`text-[11px] ${textMuted}`}>Ordenadas por viento</span>
+            <div
+              className="flex items-center justify-between border-b pb-1"
+              style={{ borderColor: 'var(--line)' }}
+            >
+              <h2 className="mv-etiqueta">Rutas ({routes.length})</h2>
+              <span className="text-[11px]" style={{ color: 'var(--ink-2)' }}>
+                Ordenadas por viento
+              </span>
             </div>
 
             <div className="space-y-2">
@@ -783,28 +660,46 @@ export function RoutePanel({
                     key={route.id}
                     type="button"
                     onClick={() => onSelectRoute(route.id)}
-                    className={`w-full rounded-2xl border p-3 text-left transition-all ${
-                      isSelected ? cardSelected : cardIdle
-                    }`}
+                    className="w-full rounded-xl border p-3 text-left transition-all cursor-pointer"
+                    style={{
+                      borderColor: isSelected ? 'var(--line-strong)' : 'var(--line)',
+                      borderWidth: isSelected ? '1.5px' : '1px',
+                      background: isSelected ? 'var(--surface-solid)' : 'var(--surface-2)',
+                    }}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="text-[14px] font-bold">{route.name}</span>
                           {route.isWindOptimal && (
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-500">
+                            <span
+                              className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                              style={{
+                                background: 'rgba(30, 110, 67, 0.14)',
+                                color: '#1e6e43',
+                              }}
+                            >
                               <ShieldCheck className="h-3 w-3" /> Óptima
                             </span>
                           )}
                           {route.isFastest && !route.isWindOptimal && (
-                            <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-500">
+                            <span
+                              className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                              style={{
+                                background: 'var(--accent-soft)',
+                                color: 'var(--accent)',
+                              }}
+                            >
                               Más rápida
                             </span>
                           )}
                         </div>
 
-                        <div className={`mt-1 flex flex-wrap items-center gap-1.5 text-xs ${textMuted}`}>
-                          <span className={`font-bold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
+                        <div
+                          className="mt-1 flex flex-wrap items-center gap-1.5 text-xs tabular-nums"
+                          style={{ color: 'var(--ink-2)' }}
+                        >
+                          <span className="font-extrabold" style={{ color: 'var(--ink)' }}>
                             {route.durationMin} min
                           </span>
                           <span>·</span>
@@ -814,23 +709,29 @@ export function RoutePanel({
                             {RISK_LABELS[route.overallRisk]}
                           </span>
                         </div>
-                        <div className={`mt-1 flex items-center gap-1 text-[11px] font-medium ${textMuted}`}>
+                        <div
+                          className="mt-1 flex items-center gap-1 text-[11px] font-medium tabular-nums"
+                          style={{ color: 'var(--ink-2)' }}
+                        >
                           <span>Salida {route.departureLabel}</span>
                           <ArrowRight className="h-3 w-3" />
                           <span>Llegada {route.arrivalLabel}</span>
                           {route.departureInPast && (
-                            <span className="ml-1 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-bold text-amber-500">
-                              Hora pasada
+                            <span
+                              className="ml-1 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase"
+                              style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                            >
+                              Pasada
                             </span>
                           )}
                         </div>
                       </div>
 
                       <div
-                        className="flex flex-col items-center justify-center rounded-2xl px-2.5 py-1.5 border"
+                        className="flex flex-col items-center justify-center rounded-lg px-2.5 py-1.5 border"
                         style={{
-                          borderColor: `${riskColor}55`,
-                          backgroundColor: `${riskColor}15`,
+                          borderColor: `${riskColor}77`,
+                          backgroundColor: `${riskColor}14`,
                         }}
                       >
                         <span
@@ -839,44 +740,36 @@ export function RoutePanel({
                         >
                           {route.safetyScore}
                         </span>
-                        <span className={`text-[9px] ${textMuted}`}>/100</span>
+                        <span className="text-[9px]" style={{ color: 'var(--ink-2)' }}>
+                          /100
+                        </span>
                       </div>
                     </div>
 
                     <div className="mt-2.5 grid grid-cols-3 gap-1.5 text-[11px]">
-                      <div
-                        className={`rounded-xl px-2 py-1.5 ${
-                          isDark ? 'bg-black/25' : 'bg-slate-900/[0.04]'
-                        }`}
-                      >
-                        <div className={`flex items-center gap-1 ${textMuted}`}>
-                          <Wind className="h-3 w-3 text-sky-500" /> Lat. máx
+                      <div className="rounded-lg px-2 py-1.5" style={{ background: 'var(--bg)' }}>
+                        <div className="flex items-center gap-1" style={{ color: 'var(--ink-2)' }}>
+                          <Wind className="h-3 w-3" style={{ color: 'var(--accent)' }} /> Lat. máx
                         </div>
                         <div className="font-bold tabular-nums">
                           {route.maxCrosswindGustKmh} km/h
                         </div>
                       </div>
-                      <div
-                        className={`rounded-xl px-2 py-1.5 ${
-                          isDark ? 'bg-black/25' : 'bg-slate-900/[0.04]'
-                        }`}
-                      >
-                        <div className={`flex items-center gap-1 ${textMuted}`}>
-                          <CloudRain className="h-3 w-3 text-blue-500" /> Lluvia
+                      <div className="rounded-lg px-2 py-1.5" style={{ background: 'var(--bg)' }}>
+                        <div className="flex items-center gap-1" style={{ color: 'var(--ink-2)' }}>
+                          <CloudRain className="h-3 w-3 text-sky-600" /> Lluvia
                         </div>
                         <div className="font-bold tabular-nums">{route.maxRainProb}%</div>
                       </div>
-                      <div
-                        className={`rounded-xl px-2 py-1.5 ${
-                          isDark ? 'bg-black/25' : 'bg-slate-900/[0.04]'
-                        }`}
-                      >
-                        <div className={`flex items-center gap-1 ${textMuted}`}>
-                          <Thermometer className="h-3 w-3 text-amber-500" /> En moto
+                      <div className="rounded-lg px-2 py-1.5" style={{ background: 'var(--bg)' }}>
+                        <div className="flex items-center gap-1" style={{ color: 'var(--ink-2)' }}>
+                          <Thermometer className="h-3 w-3" style={{ color: 'var(--accent)' }} /> En moto
                         </div>
                         <div className="font-bold tabular-nums">
                           {route.minMotoChillC}°C{' '}
-                          <span className={`font-normal ${textMuted}`}>({route.minTempC}°)</span>
+                          <span className="font-normal" style={{ color: 'var(--ink-2)' }}>
+                            ({route.minTempC}°)
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -889,18 +782,21 @@ export function RoutePanel({
 
         {/* Selected Route Details */}
         {selectedRoute && origin && destination && (
-          <div className={`space-y-3 border-t pt-3 ${divider}`}>
+          <div className="space-y-3 border-t pt-3" style={{ borderColor: 'var(--line)' }}>
             {selectedRoute.warnings.length > 0 && (
               <div
-                className={`space-y-1.5 rounded-2xl border p-2.5 ${
-                  isDark
-                    ? 'border-amber-500/35 bg-amber-500/12 text-amber-200'
-                    : 'border-amber-400/50 bg-amber-500/10 text-amber-900'
-                }`}
+                className="space-y-1.5 rounded-xl border p-2.5"
+                style={{
+                  borderColor: 'var(--accent)',
+                  background: 'var(--accent-soft)',
+                }}
               >
                 {selectedRoute.warnings.map((w, i) => (
-                  <div key={i} className="flex items-start gap-2 text-xs font-medium">
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
+                  <div key={i} className="flex items-start gap-2 text-xs font-semibold">
+                    <AlertTriangle
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                      style={{ color: 'var(--accent)' }}
+                    />
                     <span>{w}</span>
                   </div>
                 ))}
@@ -908,9 +804,11 @@ export function RoutePanel({
             )}
 
             <div>
-              <div className={`mb-1.5 flex items-center justify-between text-[11px] ${textMuted}`}>
-                <span className="font-semibold uppercase tracking-wider">Viento por tramo</span>
-                <span>Rachas máx. {selectedRoute.maxGustKmh} km/h</span>
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="mv-etiqueta">Viento por tramo</span>
+                <span className="text-[11px] font-semibold tabular-nums" style={{ color: 'var(--ink-2)' }}>
+                  Rachas máx. {selectedRoute.maxGustKmh} km/h
+                </span>
               </div>
               <div className="flex gap-1.5 overflow-x-auto pb-1.5 moto-scroll">
                 {selectedRoute.samples.map((s) => {
@@ -923,16 +821,19 @@ export function RoutePanel({
                         onFocusSample(s);
                         setMobileSnap('compact');
                       }}
-                      className={`shrink-0 rounded-2xl border px-2.5 py-2 text-left transition-all ${
-                        isDark
-                          ? 'border-white/10 bg-white/[0.06] hover:border-sky-400/60'
-                          : 'border-slate-200/90 bg-white/80 hover:border-sky-500/60'
-                      }`}
-                      style={{ borderTop: `3px solid ${color}` }}
+                      className="shrink-0 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer"
+                      style={{
+                        borderColor: 'var(--line)',
+                        borderTop: `3px solid ${color}`,
+                        background: 'var(--surface-solid)',
+                      }}
                     >
-                      <div className={`flex items-center justify-between gap-2 text-[10px] ${textMuted}`}>
+                      <div
+                        className="flex items-center justify-between gap-2 text-[10px] tabular-nums"
+                        style={{ color: 'var(--ink-2)' }}
+                      >
                         <span>Km {Math.round(s.distanceFromStartKm)}</span>
-                        <span className="tabular-nums">{s.etaLabel}</span>
+                        <span>{s.etaLabel}</span>
                       </div>
                       <div className="mt-1 flex items-center gap-1.5">
                         <span
@@ -949,7 +850,9 @@ export function RoutePanel({
                           {Math.round(s.windGustKmh)} km/h
                         </span>
                       </div>
-                      <div className={`mt-0.5 text-[10px] ${textMuted}`}>{s.relativeWindLabel}</div>
+                      <div className="mt-0.5 text-[10px]" style={{ color: 'var(--ink-2)' }}>
+                        {s.relativeWindLabel}
+                      </div>
                     </button>
                   );
                 })}
@@ -961,7 +864,8 @@ export function RoutePanel({
                 <button
                   type="button"
                   onClick={() => onStartNavigation(false)}
-                  className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 hover:bg-emerald-400 active:scale-[0.99] transition-all"
+                  className="flex items-center justify-center gap-2 rounded-lg px-4 py-3 text-xs font-extrabold uppercase tracking-wider text-white transition-opacity hover:opacity-90 active:translate-y-px cursor-pointer"
+                  style={{ background: 'var(--go)' }}
                 >
                   <Navigation className="h-4 w-4 fill-white" />
                   Iniciar GPS
@@ -970,11 +874,12 @@ export function RoutePanel({
                   type="button"
                   title="Simular recorrido en marcha (demo sin moverte)"
                   onClick={() => onStartNavigation(true)}
-                  className={`rounded-2xl border px-3.5 py-3 text-xs font-bold transition-colors ${
-                    isDark
-                      ? 'border-white/15 bg-white/8 text-slate-200 hover:bg-white/14'
-                      : 'border-slate-200/90 bg-white/85 text-slate-700 hover:bg-white'
-                  }`}
+                  className="rounded-lg border px-3.5 py-3 text-xs font-extrabold uppercase tracking-wider cursor-pointer"
+                  style={{
+                    borderColor: 'var(--line-strong)',
+                    background: 'var(--surface-solid)',
+                    color: 'var(--ink)',
+                  }}
                 >
                   Demo
                 </button>
@@ -985,12 +890,12 @@ export function RoutePanel({
                   {
                     href: buildGoogleMapsUrl(selectedRoute, origin, destination),
                     label: 'Maps',
-                    icon: <ExternalLink className="h-3.5 w-3.5 text-sky-500" />,
+                    icon: <ExternalLink className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />,
                   },
                   {
                     href: buildWazeUrl(destination),
                     label: 'Waze',
-                    icon: <ExternalLink className="h-3.5 w-3.5 text-cyan-500" />,
+                    icon: <ExternalLink className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />,
                   },
                 ].map((btn) => (
                   <a
@@ -998,11 +903,12 @@ export function RoutePanel({
                     href={btn.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`flex flex-col items-center justify-center gap-1 rounded-2xl border py-2 text-[11px] font-semibold transition-colors ${
-                      isDark
-                        ? 'border-white/10 bg-white/[0.06] text-slate-200 hover:bg-white/12'
-                        : 'border-slate-200/80 bg-white/80 text-slate-700 hover:bg-white'
-                    }`}
+                    className="flex flex-col items-center justify-center gap-1 rounded-lg border py-2 text-[11px] font-bold transition-colors"
+                    style={{
+                      borderColor: 'var(--line)',
+                      background: 'var(--surface-solid)',
+                      color: 'var(--ink)',
+                    }}
                   >
                     {btn.icon}
                     {btn.label}
@@ -1011,25 +917,27 @@ export function RoutePanel({
                 <button
                   type="button"
                   onClick={() => downloadGpx(selectedRoute, origin, destination)}
-                  className={`flex flex-col items-center justify-center gap-1 rounded-2xl border py-2 text-[11px] font-semibold transition-colors ${
-                    isDark
-                      ? 'border-white/10 bg-white/[0.06] text-slate-200 hover:bg-white/12'
-                      : 'border-slate-200/80 bg-white/80 text-slate-700 hover:bg-white'
-                  }`}
+                  className="flex flex-col items-center justify-center gap-1 rounded-lg border py-2 text-[11px] font-bold cursor-pointer"
+                  style={{
+                    borderColor: 'var(--line)',
+                    background: 'var(--surface-solid)',
+                    color: 'var(--ink)',
+                  }}
                 >
-                  <Download className="h-3.5 w-3.5 text-emerald-500" />
+                  <Download className="h-3.5 w-3.5" style={{ color: 'var(--go)' }} />
                   GPX
                 </button>
                 <button
                   type="button"
                   onClick={handleShare}
-                  className={`flex flex-col items-center justify-center gap-1 rounded-2xl border py-2 text-[11px] font-semibold transition-colors ${
-                    isDark
-                      ? 'border-white/10 bg-white/[0.06] text-slate-200 hover:bg-white/12'
-                      : 'border-slate-200/80 bg-white/80 text-slate-700 hover:bg-white'
-                  }`}
+                  className="flex flex-col items-center justify-center gap-1 rounded-lg border py-2 text-[11px] font-bold cursor-pointer"
+                  style={{
+                    borderColor: 'var(--line)',
+                    background: 'var(--surface-solid)',
+                    color: 'var(--ink)',
+                  }}
                 >
-                  <Share2 className="h-3.5 w-3.5 text-amber-500" />
+                  <Share2 className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
                   {copied ? '¡Copiado!' : 'Compartir'}
                 </button>
               </div>

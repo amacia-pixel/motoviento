@@ -1,8 +1,14 @@
 import { useEffect, useRef } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import type { AnalyzedRoute, LatLng, Place, WindSample } from '../types';
-import { compassLabel, describeWeatherCode, RISK_COLORS, RISK_LABELS } from '../lib/windPhysics';
+import type { AnalyzedRoute, LatLng, Place, WindMarkerDensity, WindSample } from '../types';
+import {
+  compassLabel,
+  describeWeatherCode,
+  RISK_COLORS,
+  RISK_LABELS,
+  selectVisibleWindSamples,
+} from '../lib/windPhysics';
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
@@ -19,6 +25,7 @@ interface MotoMapProps {
   destination: Place | null;
   routes: AnalyzedRoute[];
   selectedRouteId: string | null;
+  windDensity: WindMarkerDensity;
   focusSample: WindSample | null;
   onSelectRoute: (routeId: string) => void;
   onMapClick: (coord: LatLng) => void;
@@ -39,9 +46,9 @@ function buildWindMarkerElement(sample: WindSample, theme: 'dark' | 'light'): HT
   wrapper.className = 'flex flex-col items-center cursor-pointer select-none group';
   wrapper.style.transform = 'translate(-50%, -50%)';
 
-  const circleBg = isDark ? 'rgba(15, 23, 42, 0.88)' : 'rgba(255, 255, 255, 0.92)';
-  const labelBg = isDark ? 'rgba(15, 23, 42, 0.88)' : 'rgba(255, 255, 255, 0.92)';
-  const labelText = isDark ? '#f8fafc' : '#0f172a';
+  const circleBg = isDark ? 'rgba(28, 28, 25, 0.94)' : 'rgba(250, 248, 243, 0.96)';
+  const labelBg = isDark ? 'rgba(28, 28, 25, 0.94)' : 'rgba(250, 248, 243, 0.96)';
+  const labelText = isDark ? '#ecebe6' : '#161614';
 
   const circle = document.createElement('div');
   circle.style.cssText = `
@@ -91,10 +98,10 @@ function buildWindPopupHtml(sample: WindSample, theme: 'dark' | 'light'): string
   const riskText = RISK_LABELS[sample.riskLevel];
   const weatherText = describeWeatherCode(sample.weatherCode);
 
-  const titleColor = isDark ? '#f8fafc' : '#0f172a';
-  const mutedColor = isDark ? '#94a3b8' : '#64748b';
-  const cardBg = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.05)';
-  const divider = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.1)';
+  const titleColor = isDark ? '#ecebe6' : '#161614';
+  const mutedColor = isDark ? '#a09d93' : '#5d5952';
+  const cardBg = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(22,22,20,0.05)';
+  const divider = isDark ? 'rgba(236,235,230,0.14)' : 'rgba(22,22,20,0.12)';
 
   return `
     <div style="min-width: 210px; font-size: 12px; line-height: 1.45;">
@@ -150,6 +157,7 @@ export function MotoMap({
   destination,
   routes,
   selectedRouteId,
+  windDensity,
   focusSample,
   onSelectRoute,
   onMapClick,
@@ -335,14 +343,8 @@ export function MotoMap({
       },
     });
 
-    const samples = selected.samples;
-    const stride = samples.length > 9 ? 2 : 1;
-    samples.forEach((sample, idx) => {
-      const isEndpoint = idx === 0 || idx === samples.length - 1;
-      const isHighRisk = sample.riskLevel === 'high' || sample.riskLevel === 'danger';
-      if (!isEndpoint && idx % stride !== 0 && !isHighRisk) return;
-      if (isEndpoint && samples.length > 3) return;
-
+    const visibleSamples = selectVisibleWindSamples(selected.samples, windDensity);
+    visibleSamples.forEach((sample) => {
       const el = buildWindMarkerElement(sample, theme);
       const popup = new maplibregl.Popup({ offset: 18, maxWidth: '260px' }).setHTML(
         buildWindPopupHtml(sample, theme)
@@ -371,8 +373,8 @@ export function MotoMap({
       const isDesktop = window.innerWidth >= 768;
       map.fitBounds(bounds, {
         padding: isDesktop
-          ? { top: 80, bottom: 80, left: 450, right: 80 }
-          : { top: 72, bottom: 255, left: 36, right: 36 },
+          ? { top: 96, bottom: 70, left: 450, right: 70 }
+          : { top: 88, bottom: 255, left: 36, right: 36 },
         maxZoom: 13,
         duration: 650,
         pitch: 0,
@@ -418,7 +420,7 @@ export function MotoMap({
       map.once('load', () => renderRoutesRef.current(true));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routes, selectedRouteId, navigating]);
+  }, [routes, selectedRouteId, windDensity, navigating]);
 
   // Origin & Destination pins
   useEffect(() => {
@@ -428,13 +430,13 @@ export function MotoMap({
     pinMarkersRef.current = [];
 
     if (origin) {
-      const m = new maplibregl.Marker({ element: buildPinElement('A', '#10b981') })
+      const m = new maplibregl.Marker({ element: buildPinElement('A', '#1e6e43') })
         .setLngLat([origin.lon, origin.lat])
         .addTo(map);
       pinMarkersRef.current.push(m);
     }
     if (destination) {
-      const m = new maplibregl.Marker({ element: buildPinElement('B', '#0ea5e9') })
+      const m = new maplibregl.Marker({ element: buildPinElement('B', '#b45309') })
         .setLngLat([destination.lon, destination.lat])
         .addTo(map);
       pinMarkersRef.current.push(m);

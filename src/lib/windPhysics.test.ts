@@ -5,7 +5,9 @@ import {
   computeRelativeWind,
   evaluateSegmentRisk,
   haversineKm,
+  selectVisibleWindSamples,
 } from './windPhysics';
+import type { WindSample } from '../types';
 import { decodePolyline } from './routing';
 import { resolveRouteSchedule } from './weather';
 
@@ -139,6 +141,45 @@ describe('windPhysics', () => {
     expect(new Date(sched.departureMs).getHours()).toBe(9);
     expect(new Date(sched.departureMs).getMinutes()).toBe(45);
     expect(sched.departureInPast).toBe(false);
+  });
+
+  it('filters visible wind samples from most frequent to least frequent', () => {
+    const mk = (idx: number, km: number, gust: number, risk: WindSample['riskLevel'] = 'safe'): WindSample => ({
+      index: idx,
+      coordIndex: idx * 10,
+      distanceFromStartKm: km,
+      etaMs: 0,
+      etaLabel: '10:00',
+      lat: 40,
+      lon: -3,
+      roadBearingDeg: 0,
+      windSpeedKmh: gust * 0.7,
+      windGustKmh: gust,
+      windFromDeg: 90,
+      windToDeg: 270,
+      crosswindKmh: gust * 0.5,
+      crosswindGustKmh: gust * 0.7,
+      headwindKmh: 0,
+      relativeWindLabel: 'Lateral der.',
+      temperatureC: 15,
+      apparentTempC: 14,
+      motoWindChillC: 10,
+      precipitationMm: 0,
+      precipitationProb: 0,
+      weatherCode: 0,
+      riskLevel: risk,
+      riskScore: 10,
+    });
+    const samples = Array.from({ length: 16 }, (_, i) => mk(i, i * 6, 15 + (i === 8 ? 20 : 0), i === 8 ? 'high' : 'safe'));
+    const veryHigh = selectVisibleWindSamples(samples, 'very_high');
+    const high = selectVisibleWindSamples(samples, 'high');
+    const medium = selectVisibleWindSamples(samples, 'medium');
+    const alertsOnly = selectVisibleWindSamples(samples, 'alerts_only');
+
+    expect(veryHigh.length).toBeGreaterThan(high.length);
+    expect(high.length).toBeGreaterThan(medium.length);
+    expect(alertsOnly.length).toBe(1);
+    expect(alertsOnly[0].index).toBe(8);
   });
 
   it('decodes polyline correctly', () => {

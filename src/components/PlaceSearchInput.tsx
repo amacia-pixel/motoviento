@@ -7,20 +7,19 @@ interface PlaceSearchInputProps {
   placeholder: string;
   value: Place | null;
   onSelect: (place: Place | null) => void;
-  accentColor: 'emerald' | 'sky';
-  theme: 'dark' | 'light';
+  accentColor: 'emerald' | 'amber';
   bias?: LatLng;
   onRequestMyLocation?: () => void;
   locating?: boolean;
   onFocusInput?: () => void;
 }
 
-function KindBadge({ kind, isDark }: { kind?: Place['kind']; isDark: boolean }) {
-  const cls = `h-4 w-4 shrink-0 ${isDark ? 'text-slate-400' : 'text-slate-500'}`;
-  if (kind === 'address') return <Home className={cls} />;
-  if (kind === 'street') return <Navigation className={cls} />;
-  if (kind === 'city') return <Building2 className={cls} />;
-  return <MapPin className={cls} />;
+function KindBadge({ kind }: { kind?: Place['kind'] }) {
+  const style = { color: 'var(--ink-2)' };
+  if (kind === 'address') return <Home className="h-4 w-4 shrink-0" style={style} />;
+  if (kind === 'street') return <Navigation className="h-4 w-4 shrink-0" style={style} />;
+  if (kind === 'city') return <Building2 className="h-4 w-4 shrink-0" style={style} />;
+  return <MapPin className="h-4 w-4 shrink-0" style={style} />;
 }
 
 function kindLabel(kind?: Place['kind']): string | null {
@@ -35,13 +34,11 @@ export function PlaceSearchInput({
   value,
   onSelect,
   accentColor,
-  theme,
   bias,
   onRequestMyLocation,
   locating,
   onFocusInput,
 }: PlaceSearchInputProps) {
-  const isDark = theme === 'dark';
   const [query, setQuery] = useState(value?.label ?? '');
   const [results, setResults] = useState<Place[]>([]);
   const [open, setOpen] = useState(false);
@@ -144,18 +141,20 @@ export function PlaceSearchInput({
     }
   };
 
-  const dotClass =
-    accentColor === 'emerald'
-      ? 'bg-emerald-500 ring-4 ring-emerald-500/20'
-      : 'bg-sky-500 ring-4 ring-sky-500/20';
+  const dotColor = accentColor === 'emerald' ? '#1e6e43' : 'var(--accent)';
 
   const showDropdown =
-    open && (results.length > 0 || (searchedOnce && !loading && query.trim().length >= 2 && query !== value?.label));
+    open &&
+    (results.length > 0 ||
+      (searchedOnce && !loading && query.trim().length >= 2 && query !== value?.label));
 
   return (
     <div ref={containerRef} className="relative">
-      <div className="flex items-center gap-2.5 px-3.5 py-2.5">
-        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass}`} />
+      <div className="flex items-center gap-2.5 px-3 py-2.5">
+        <span
+          className="h-2.5 w-2.5 shrink-0 rounded-full"
+          style={{ background: dotColor }}
+        />
         <input
           type="text"
           value={query}
@@ -170,18 +169,11 @@ export function PlaceSearchInput({
             setQuery(e.target.value);
             setOpen(true);
           }}
-          className={`w-full bg-transparent text-[14px] font-medium focus:outline-none ${
-            isDark
-              ? 'text-slate-50 placeholder:text-slate-400'
-              : 'text-slate-900 placeholder:text-slate-400'
-          }`}
+          className="w-full bg-transparent text-[14px] font-medium focus:outline-none placeholder:text-[var(--ink-3)]"
+          style={{ color: 'var(--ink)' }}
         />
         {loading && (
-          <Loader2
-            className={`h-4 w-4 shrink-0 animate-spin ${
-              isDark ? 'text-slate-400' : 'text-slate-500'
-            }`}
-          />
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin" style={{ color: 'var(--ink-2)' }} />
         )}
         {!loading && query && (
           <button
@@ -193,11 +185,8 @@ export function PlaceSearchInput({
               setSearchedOnce(false);
               onSelect(null);
             }}
-            className={`rounded-full p-1 transition-colors ${
-              isDark
-                ? 'text-slate-400 hover:bg-white/10 hover:text-white'
-                : 'text-slate-400 hover:bg-slate-900/10 hover:text-slate-700'
-            }`}
+            className="rounded-md p-1 transition-colors hover:bg-[var(--surface-hover)] cursor-pointer"
+            style={{ color: 'var(--ink-2)' }}
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -208,11 +197,12 @@ export function PlaceSearchInput({
             title="Usar mi ubicación actual"
             onClick={onRequestMyLocation}
             disabled={locating}
-            className={`rounded-full p-1.5 transition-colors disabled:opacity-50 ${
-              isDark
-                ? 'bg-sky-500/15 text-sky-400 hover:bg-sky-500/25'
-                : 'bg-sky-500/12 text-sky-600 hover:bg-sky-500/20'
-            }`}
+            className="rounded-md border p-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+            style={{
+              borderColor: 'var(--line)',
+              background: 'var(--surface-solid)',
+              color: 'var(--accent)',
+            }}
           >
             {locating ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -225,11 +215,12 @@ export function PlaceSearchInput({
 
       {showDropdown && (
         <div
-          className={`absolute left-0 right-0 top-full z-50 mt-2 max-h-64 overflow-y-auto rounded-2xl border p-1.5 shadow-2xl backdrop-blur-2xl backdrop-saturate-150 moto-scroll ${
-            isDark
-              ? 'border-white/15 bg-slate-900/94 text-slate-100'
-              : 'border-slate-200/90 bg-white/94 text-slate-900'
-          }`}
+          className="absolute left-0 right-0 top-full z-50 mt-1.5 max-h-64 overflow-y-auto rounded-xl border p-1.5 shadow-2xl moto-scroll"
+          style={{
+            borderColor: 'var(--line-strong)',
+            background: 'var(--surface-solid)',
+            color: 'var(--ink)',
+          }}
         >
           {results.length > 0 ? (
             <ul className="space-y-0.5">
@@ -243,46 +234,37 @@ export function PlaceSearchInput({
                       onMouseDown={(e) => e.preventDefault()}
                       onMouseEnter={() => setActiveIndex(idx)}
                       onClick={() => commitPlace(place)}
-                      className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors ${
-                        isActive
-                          ? isDark
-                            ? 'bg-sky-500/20'
-                            : 'bg-sky-500/12'
-                          : isDark
-                            ? 'hover:bg-white/[0.06]'
-                            : 'hover:bg-slate-900/[0.04]'
-                      }`}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors cursor-pointer"
+                      style={{
+                        background: isActive ? 'var(--surface-2)' : 'transparent',
+                      }}
                     >
                       <div
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-                          isDark ? 'bg-white/[0.08]' : 'bg-slate-900/[0.06]'
-                        }`}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border"
+                        style={{
+                          borderColor: 'var(--line)',
+                          background: 'var(--bg)',
+                        }}
                       >
-                        <KindBadge kind={place.kind} isDark={isDark} />
+                        <KindBadge kind={place.kind} />
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className="truncate text-[13px] font-semibold">
-                            {place.label}
-                          </span>
+                          <span className="truncate text-[13px] font-bold">{place.label}</span>
                           {badge && (
                             <span
-                              className={`shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
-                                isDark
-                                  ? 'bg-white/10 text-slate-300'
-                                  : 'bg-slate-900/[0.06] text-slate-500'
-                              }`}
+                              className="shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider"
+                              style={{
+                                background: 'var(--accent-soft)',
+                                color: 'var(--accent)',
+                              }}
                             >
                               {badge}
                             </span>
                           )}
                         </div>
                         {place.subtitle && (
-                          <div
-                            className={`truncate text-[11px] ${
-                              isDark ? 'text-slate-400' : 'text-slate-500'
-                            }`}
-                          >
+                          <div className="truncate text-[11px]" style={{ color: 'var(--ink-2)' }}>
                             {place.subtitle}
                           </div>
                         )}
@@ -293,13 +275,10 @@ export function PlaceSearchInput({
               })}
             </ul>
           ) : (
-            <div
-              className={`px-3 py-3 text-center text-xs ${
-                isDark ? 'text-slate-400' : 'text-slate-500'
-              }`}
-            >
+            <div className="px-3 py-3 text-center text-xs" style={{ color: 'var(--ink-2)' }}>
               No se encontraron calles con ese nombre. Prueba añadir la ciudad (ej.{' '}
-              <span className="font-semibold">Calle Mayor 10, Madrid</span>) o toca en el mapa.
+              <strong style={{ color: 'var(--ink)' }}>Calle Mayor 10, Madrid</strong>) o toca en el
+              mapa.
             </div>
           )}
         </div>

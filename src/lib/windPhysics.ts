@@ -2,6 +2,7 @@ import type {
   LatLng,
   RelativeWindType,
   RiskLevel,
+  WindMarkerDensity,
   WindSample,
   WindSensitivity,
 } from '../types';
@@ -57,6 +58,88 @@ export const WIND_PROFILES: Record<WindSensitivity, WindThresholdProfile> = {
     dangerGust: 72,
   },
 };
+
+export interface WindDensityOption {
+  id: WindMarkerDensity;
+  label: string;
+  shortLabel: string;
+  desc: string;
+  /** Minimum km spacing between displayed markers along the route */
+  minSpacingKm: number;
+}
+
+/** Ordered strictly from most frequent to least frequent */
+export const WIND_DENSITY_OPTIONS: WindDensityOption[] = [
+  {
+    id: 'very_high',
+    label: 'Muy frecuente',
+    shortLabel: '~5 km',
+    desc: 'Máximo detalle a lo largo de la ruta',
+    minSpacingKm: 5,
+  },
+  {
+    id: 'high',
+    label: 'Frecuente',
+    shortLabel: '~12 km',
+    desc: 'Equilibrio entre detalle y claridad',
+    minSpacingKm: 12,
+  },
+  {
+    id: 'medium',
+    label: 'Espaciada',
+    shortLabel: '~25 km',
+    desc: 'Solo puntos clave y zonas con rachas',
+    minSpacingKm: 25,
+  },
+  {
+    id: 'alerts_only',
+    label: 'Solo alertas',
+    shortLabel: 'Alertas',
+    desc: 'Muestra solo tramos con viento o pico máximo',
+    minSpacingKm: Infinity,
+  },
+];
+
+export function selectVisibleWindSamples(
+  samples: WindSample[],
+  density: WindMarkerDensity
+): WindSample[] {
+  if (samples.length === 0) return [];
+  if (density === 'alerts_only') {
+    const alerts = samples.filter(
+      (s) => s.riskLevel === 'caution' || s.riskLevel === 'high' || s.riskLevel === 'danger'
+    );
+    if (alerts.length > 0) return alerts;
+    // If the entire route is calm, show just the single peak gust point so the map isn't blank
+    const peak = samples.reduce(
+      (best, s) => (s.windGustKmh > best.windGustKmh ? s : best),
+      samples[0]
+    );
+    return [peak];
+  }
+
+  const opt =
+    WIND_DENSITY_OPTIONS.find((o) => o.id === density) ?? WIND_DENSITY_OPTIONS[1];
+  const minGap = opt.minSpacingKm;
+  const chosen: WindSample[] = [];
+  let lastDistKm = -Infinity;
+
+  samples.forEach((sample, idx) => {
+    const isEndpoint = idx === 0 || idx === samples.length - 1;
+    // Skip exact endpoints when there are intermediate points so A/B pins stay unobstructed
+    if (isEndpoint && samples.length > 3) return;
+    const isSevere = sample.riskLevel === 'high' || sample.riskLevel === 'danger';
+    if (isSevere || sample.distanceFromStartKm - lastDistKm >= minGap) {
+      chosen.push(sample);
+      lastDistKm = sample.distanceFromStartKm;
+    }
+  });
+
+  if (chosen.length === 0 && samples.length > 0) {
+    chosen.push(samples[Math.floor(samples.length / 2)]);
+  }
+  return chosen;
+}
 
 export function haversineKm(a: LatLng, b: LatLng): number {
   const dLat = (b.lat - a.lat) * DEG2RAD;
