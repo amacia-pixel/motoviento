@@ -277,8 +277,8 @@ export function PlaceSearchInput({
           ) : (
             <div className="px-3 py-3 text-center text-xs" style={{ color: 'var(--ink-2)' }}>
               No se encontraron calles con ese nombre. Prueba añadir la ciudad (ej.{' '}
-              <strong style={{ color: 'var(--ink)' }}>Calle Mayor 10, Madrid</strong>) o toca en el
-              mapa.
+              <strong style={{ color: 'var(--ink)' }}>Calle Mayor 10, Madrid</strong> o{' '}
+              <strong style={{ color: 'var(--ink)' }}>Pg. de Gràcia 40, Barcelona</strong>).
             </div>
           )}
         </div>

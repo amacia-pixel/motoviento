@@ -358,7 +358,7 @@ export function RoutePanel({
           />
           <div className="mx-3 border-t" style={{ borderColor: 'var(--line)' }} />
           <PlaceSearchInput
-            placeholder="Destino (calle, carrer o toca mapa)"
+            placeholder="Destino (calle, carrer o ciudad)"
             value={destination}
             onSelect={onChangeDestination}
             accentColor="amber"
@@ -405,7 +405,7 @@ export function RoutePanel({
               </button>
             ) : (
               <div className="flex-1 text-[11px]" style={{ color: 'var(--ink-2)' }}>
-                Toca en el mapa tu destino o pulsa{' '}
+                Escribe tu origen y destino o pulsa{' '}
                 <button
                   type="button"
                   onClick={() => setMobileSnap('expanded')}
@@ -615,9 +615,9 @@ export function RoutePanel({
               Planificación con viento real
             </p>
             <p>
-              Busca cualquier <strong style={{ color: 'var(--ink)' }}>calle o ciudad</strong>, elige
-              hora de salida o llegada, o toca directamente en el mapa. Ajusta el perfil de rachas y
-              la frecuencia de avisos desde el menú superior.
+              Busca cualquier <strong style={{ color: 'var(--ink)' }}>calle, carrer o ciudad</strong>,
+              elige hora de salida o llegada y compara alternativas. Ajusta el perfil de rachas,
+              autovías/peajes y la frecuencia de avisos desde el menú superior.
             </p>
           </div>
         )}

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type {
   AnalyzedRoute,
-  LatLng,
   Place,
   RoutePreferences,
   WindMarkerDensity,
@@ -89,7 +88,6 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mapTip, setMapTip] = useState<string | null>(null);
 
   const [navigating, setNavigating] = useState(false);
   const [simulateNav, setSimulateNav] = useState(false);
@@ -241,21 +239,6 @@ export default function App() {
     );
   }, [destination, prefs, calculate]);
 
-  const handleMapClick = useCallback(
-    async (coord: LatLng) => {
-      const place = await reverseGeocode(coord);
-      if (!origin) {
-        setOrigin(place);
-        setMapTip('Origen fijado. Ahora toca en el mapa tu destino.');
-        setTimeout(() => setMapTip(null), 3500);
-      } else {
-        setDestination(place);
-        calculate(origin, place, prefs);
-      }
-    },
-    [origin, prefs, calculate]
-  );
-
   const handleSwap = () => {
     if (!origin || !destination) return;
     setOrigin(destination);
@@ -296,17 +279,9 @@ export default function App() {
         windDensity={prefs.windDensity}
         focusSample={focusSample}
         onSelectRoute={setSelectedRouteId}
-        onMapClick={handleMapClick}
         navigating={navigating}
         riderState={riderState}
       />
-
-      {/* Map tap helper toast */}
-      {mapTip && !navigating && (
-        <div className="fixed left-1/2 top-16 z-30 -translate-x-1/2 rounded-lg border px-4 py-2 text-xs font-bold mv-surface">
-          {mapTip}
-        </div>
-      )}
 
       {!navigating ? (
         <RoutePanel

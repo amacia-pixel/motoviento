@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import type { AnalyzedRoute, LatLng, Place, WindMarkerDensity, WindSample } from '../types';
+import type { AnalyzedRoute, Place, WindMarkerDensity, WindSample } from '../types';
 import {
   compassLabel,
   describeWeatherCode,
@@ -29,7 +29,6 @@ interface MotoMapProps {
   windDensity: WindMarkerDensity;
   focusSample: WindSample | null;
   onSelectRoute: (routeId: string) => void;
-  onMapClick: (coord: LatLng) => void;
   navigating: boolean;
   riderState: RiderState | null;
 }
@@ -161,7 +160,6 @@ export function MotoMap({
   windDensity,
   focusSample,
   onSelectRoute,
-  onMapClick,
   navigating,
   riderState,
 }: MotoMapProps) {
@@ -171,14 +169,12 @@ export function MotoMap({
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const pinMarkersRef = useRef<maplibregl.Marker[]>([]);
   const riderMarkerRef = useRef<maplibregl.Marker | null>(null);
-  const onMapClickRef = useRef(onMapClick);
   const onSelectRouteRef = useRef(onSelectRoute);
   const navigatingRef = useRef(navigating);
   const prevNavigatingRef = useRef(navigating);
   const lastFittedRouteKeyRef = useRef<string>('');
   const themeInitializedRef = useRef(false);
 
-  onMapClickRef.current = onMapClick;
   onSelectRouteRef.current = onSelectRoute;
   navigatingRef.current = navigating;
 
@@ -218,9 +214,7 @@ export function MotoMap({
       });
       if (features.length > 0 && features[0].properties?.routeId) {
         onSelectRouteRef.current(String(features[0].properties.routeId));
-        return;
       }
-      onMapClickRef.current({ lat: e.lngLat.lat, lon: e.lngLat.lng });
     });
 
     mapRef.current = map;
