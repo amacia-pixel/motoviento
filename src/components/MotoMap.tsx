@@ -372,7 +372,7 @@ export function MotoMap({
       map.fitBounds(bounds, {
         padding: isDesktop
           ? { top: 80, bottom: 80, left: 450, right: 80 }
-          : { top: 80, bottom: 340, left: 45, right: 45 },
+          : { top: 72, bottom: 255, left: 36, right: 36 },
         maxZoom: 13,
         duration: 650,
         pitch: 0,

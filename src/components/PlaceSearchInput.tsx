@@ -12,6 +12,7 @@ interface PlaceSearchInputProps {
   bias?: LatLng;
   onRequestMyLocation?: () => void;
   locating?: boolean;
+  onFocusInput?: () => void;
 }
 
 function KindBadge({ kind, isDark }: { kind?: Place['kind']; isDark: boolean }) {
@@ -38,6 +39,7 @@ export function PlaceSearchInput({
   bias,
   onRequestMyLocation,
   locating,
+  onFocusInput,
 }: PlaceSearchInputProps) {
   const isDark = theme === 'dark';
   const [query, setQuery] = useState(value?.label ?? '');
@@ -159,7 +161,10 @@ export function PlaceSearchInput({
           value={query}
           placeholder={placeholder}
           autoComplete="off"
-          onFocus={() => setOpen(true)}
+          onFocus={() => {
+            setOpen(true);
+            onFocusInput?.();
+          }}
           onKeyDown={handleKeyDown}
           onChange={(e) => {
             setQuery(e.target.value);
