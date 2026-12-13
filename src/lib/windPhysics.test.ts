@@ -10,6 +10,7 @@ import {
 import type { WindSample } from '../types';
 import { decodePolyline } from './routing';
 import { resolveRouteSchedule } from './weather';
+import { cleanTitleCase, isCatalanQuery, normalizeStreetQuery } from './geocoding';
 
 describe('windPhysics', () => {
   it('computes pure headwind when wind blows from ahead', () => {
@@ -187,5 +188,16 @@ describe('windPhysics', () => {
     expect(pts.length).toBe(3);
     expect(pts[0][1]).toBeCloseTo(38.5, 1);
     expect(pts[0][0]).toBeCloseTo(-120.2, 1);
+  });
+
+  it('normalizes Catalan and Spanish street abbreviations and elisions cleanly', () => {
+    expect(isCatalanQuery('Pg. de Gràcia 40 Barcelona')).toBe(true);
+    expect(normalizeStreetQuery('Pg. de Gràcia 40 Barcelona')).toBe('passeig de Gràcia 40 Barcelona');
+    expect(normalizeStreetQuery('Pl. Catalunya')).toBe('plaça Catalunya');
+    expect(normalizeStreetQuery('c/ Balmes 50 Barcelona')).toBe('carrer Balmes 50 Barcelona');
+    expect(normalizeStreetQuery('Rbla. Nova 20 Tarragona')).toBe('rambla Nova 20 Tarragona');
+    expect(normalizeStreetQuery('c/ Serrano 45 Madrid')).toBe('calle Serrano 45 Madrid');
+    expect(cleanTitleCase("CARRER D'ARAGO 200")).toBe("Carrer d'Arago 200");
+    expect(cleanTitleCase("L'HOSPITALET DE LLOBREGAT")).toBe("L'Hospitalet de Llobregat");
   });
 });

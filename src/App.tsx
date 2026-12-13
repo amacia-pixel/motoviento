@@ -20,6 +20,16 @@ import { parseShareUrl } from './lib/exportRoute';
 const LS_PROFILE = 'mv_wind_profile';
 const LS_DENSITY = 'mv_wind_density';
 const LS_THEME = 'mv_theme';
+const LS_NO_HIGHWAYS = 'mv_no_highways';
+const LS_NO_TOLLS = 'mv_no_tolls';
+
+function loadStoredBool(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
 
 function loadStoredProfile(): WindSensitivity {
   try {
@@ -65,8 +75,8 @@ export default function App() {
   const [origin, setOrigin] = useState<Place | null>(null);
   const [destination, setDestination] = useState<Place | null>(null);
   const [prefs, setPrefs] = useState<RoutePreferences>(() => ({
-    avoidHighways: false,
-    avoidTolls: false,
+    avoidHighways: loadStoredBool(LS_NO_HIGHWAYS),
+    avoidTolls: loadStoredBool(LS_NO_TOLLS),
     timeMode: 'now',
     targetTime: defaultTargetTime(),
     windProfile: loadStoredProfile(),
@@ -84,6 +94,15 @@ export default function App() {
   const [navigating, setNavigating] = useState(false);
   const [simulateNav, setSimulateNav] = useState(false);
   const [riderState, setRiderState] = useState<RiderState | null>(null);
+
+  const handleChangeTheme = useCallback((next: 'dark' | 'light') => {
+    setTheme(next);
+    try {
+      localStorage.setItem(LS_THEME, next);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const toggleTheme = useCallback(() => {
     setTheme((t) => {
@@ -167,6 +186,32 @@ export default function App() {
     setPrefs((prev) => ({ ...prev, windDensity: density }));
   }, []);
 
+  const handleToggleAvoidHighways = useCallback(() => {
+    const nextPrefs = { ...prefs, avoidHighways: !prefs.avoidHighways };
+    try {
+      localStorage.setItem(LS_NO_HIGHWAYS, nextPrefs.avoidHighways ? '1' : '0');
+    } catch {
+      // ignore
+    }
+    setPrefs(nextPrefs);
+    if (origin && destination && routes.length > 0) {
+      calculate(origin, destination, nextPrefs);
+    }
+  }, [prefs, origin, destination, routes.length, calculate]);
+
+  const handleToggleAvoidTolls = useCallback(() => {
+    const nextPrefs = { ...prefs, avoidTolls: !prefs.avoidTolls };
+    try {
+      localStorage.setItem(LS_NO_TOLLS, nextPrefs.avoidTolls ? '1' : '0');
+    } catch {
+      // ignore
+    }
+    setPrefs(nextPrefs);
+    if (origin && destination && routes.length > 0) {
+      calculate(origin, destination, nextPrefs);
+    }
+  }, [prefs, origin, destination, routes.length, calculate]);
+
   const handleRequestMyLocation = useCallback(() => {
     if (!('geolocation' in navigator)) {
       setError('Tu navegador no soporta geolocalización.');
@@ -230,9 +275,13 @@ export default function App() {
       {!navigating && (
         <TopBar
           theme={theme}
+          avoidHighways={prefs.avoidHighways}
+          avoidTolls={prefs.avoidTolls}
           windProfile={prefs.windProfile}
           windDensity={prefs.windDensity}
-          onToggleTheme={toggleTheme}
+          onChangeTheme={handleChangeTheme}
+          onToggleAvoidHighways={handleToggleAvoidHighways}
+          onToggleAvoidTolls={handleToggleAvoidTolls}
           onChangeWindProfile={handleChangeWindProfile}
           onChangeWindDensity={handleChangeWindDensity}
         />

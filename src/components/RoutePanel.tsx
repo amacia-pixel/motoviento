@@ -347,7 +347,7 @@ export function RoutePanel({
           style={{ borderColor: 'var(--line)', background: 'var(--surface-2)' }}
         >
           <PlaceSearchInput
-            placeholder="Origen (calle, ciudad o GPS)"
+            placeholder="Origen (calle, carrer, ciudad o GPS)"
             value={origin}
             onSelect={onChangeOrigin}
             accentColor="emerald"
@@ -358,7 +358,7 @@ export function RoutePanel({
           />
           <div className="mx-3 border-t" style={{ borderColor: 'var(--line)' }} />
           <PlaceSearchInput
-            placeholder="Destino (calle o toca en el mapa)"
+            placeholder="Destino (calle, carrer o toca mapa)"
             value={destination}
             onSelect={onChangeDestination}
             accentColor="amber"
@@ -562,35 +562,27 @@ export function RoutePanel({
             </div>
           )}
 
-          {/* Road filter toggles */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() =>
-                onChangePrefs({ ...prefs, avoidHighways: !prefs.avoidHighways })
-              }
-              className="rounded-md border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer"
-              style={{
-                borderColor: prefs.avoidHighways ? 'var(--line-strong)' : 'var(--line)',
-                background: prefs.avoidHighways ? 'var(--ink)' : 'var(--surface-solid)',
-                color: prefs.avoidHighways ? 'var(--bg)' : 'var(--ink-2)',
-              }}
-            >
-              {prefs.avoidHighways ? '✓ ' : ''}Sin autovías
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangePrefs({ ...prefs, avoidTolls: !prefs.avoidTolls })}
-              className="rounded-md border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer"
-              style={{
-                borderColor: prefs.avoidTolls ? 'var(--line-strong)' : 'var(--line)',
-                background: prefs.avoidTolls ? 'var(--ink)' : 'var(--surface-solid)',
-                color: prefs.avoidTolls ? 'var(--bg)' : 'var(--ink-2)',
-              }}
-            >
-              {prefs.avoidTolls ? '✓ ' : ''}Sin peajes
-            </button>
-          </div>
+          {/* Active road filter indicator (configured from top options menu) */}
+          {(prefs.avoidHighways || prefs.avoidTolls) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {prefs.avoidHighways && (
+                <span
+                  className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                  style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  Sin autovías
+                </span>
+              )}
+              {prefs.avoidTolls && (
+                <span
+                  className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                  style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  Sin peajes
+                </span>
+              )}
+            </div>
+          )}
 
           <button
             type="button"

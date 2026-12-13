@@ -9,6 +9,7 @@ import {
   RISK_LABELS,
   selectVisibleWindSamples,
 } from '../lib/windPhysics';
+import { loadCleanMapStyle } from '../lib/mapStyle';
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
@@ -33,10 +34,10 @@ interface MotoMapProps {
   riderState: RiderState | null;
 }
 
-function getMapStyleUrl(theme: 'dark' | 'light'): string {
+function getFallbackStyleUrl(theme: 'dark' | 'light'): string {
   return theme === 'dark'
     ? 'https://tiles.openfreemap.org/styles/dark'
-    : 'https://tiles.openfreemap.org/styles/liberty';
+    : 'https://tiles.openfreemap.org/styles/positron';
 }
 
 function buildWindMarkerElement(sample: WindSample, theme: 'dark' | 'light'): HTMLDivElement {
@@ -181,13 +182,14 @@ export function MotoMap({
   onSelectRouteRef.current = onSelectRoute;
   navigatingRef.current = navigating;
 
-  // Initialize MapLibre instance
+  // Initialize MapLibre instance with clean building-free Positron/Dark style
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
+    let cancelled = false;
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: getMapStyleUrl(theme),
+      style: getFallbackStyleUrl(theme),
       center: [-3.7038, 40.4168],
       zoom: 6.2,
       attributionControl: { compact: true },
@@ -197,6 +199,16 @@ export function MotoMap({
 
     map.on('load', () => {
       styleReadyRef.current = true;
+    });
+
+    // Replace with building-free cleaned style JSON as soon as fetched
+    loadCleanMapStyle(theme).then((cleanStyle) => {
+      if (cancelled || typeof cleanStyle === 'string') return;
+      map.once('style.load', () => {
+        styleReadyRef.current = true;
+        renderRoutesRef.current(true);
+      });
+      map.setStyle(cleanStyle);
     });
 
     map.on('click', (e: maplibregl.MapMouseEvent) => {
@@ -214,6 +226,7 @@ export function MotoMap({
     mapRef.current = map;
 
     return () => {
+      cancelled = true;
       map.remove();
       mapRef.current = null;
       styleReadyRef.current = false;
@@ -386,7 +399,7 @@ export function MotoMap({
   const renderRoutesRef = useRef(renderRoutesOnMap);
   renderRoutesRef.current = renderRoutesOnMap;
 
-  // Switch basemap theme cleanly
+  // Switch basemap theme cleanly using cached building-free Positron/Dark style
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -394,15 +407,18 @@ export function MotoMap({
       themeInitializedRef.current = true;
       return;
     }
+    let cancelled = false;
     styleReadyRef.current = false;
-    map.setStyle(getMapStyleUrl(theme));
-    const onStyleLoad = () => {
-      styleReadyRef.current = true;
-      renderRoutesRef.current(true);
-    };
-    map.once('style.load', onStyleLoad);
+    loadCleanMapStyle(theme).then((cleanStyle) => {
+      if (cancelled || !mapRef.current) return;
+      map.once('style.load', () => {
+        styleReadyRef.current = true;
+        renderRoutesRef.current(true);
+      });
+      map.setStyle(cleanStyle);
+    });
     return () => {
-      map.off('style.load', onStyleLoad);
+      cancelled = true;
     };
   }, [theme]);
 

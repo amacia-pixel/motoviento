@@ -5,7 +5,7 @@ PWA de planificación y navegación en moto con análisis de viento lateral, rac
 ## Stack
 
 - **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4 (`@tailwindcss/vite`).
-- **Mapa:** MapLibre GL JS con mapas vectoriales gratuitos de OpenFreeMap (sin API key; estilo `liberty` por defecto + `dark` para modo oscuro, con interfaz editorial papel cálido / carbón mate inspirada en Reverso y Mi Colección).
+- **Mapa:** MapLibre GL JS con mapas vectoriales limpios de OpenFreeMap sin edificios (`positron` en claro y `dark` en oscuro, filtrados en `src/lib/mapStyle.ts`), con interfaz editorial papel cálido / carbón mate inspirada en Reverso y Mi Colección.
 - **PWA:** `vite-plugin-pwa` (manifest + Service Worker con `autoUpdate`, `base: '/motoviento/'`).
 - **Tests:** Vitest (`npm test`).
 - **Despliegue:** GitHub Actions (`.github/workflows/deploy.yml`) hacia GitHub Pages en cada push a `main`.
@@ -15,7 +15,7 @@ PWA de planificación y navegación en moto con análisis de viento lateral, rac
 - **Rutas (principal):** Valhalla (`https://valhalla1.openstreetmap.de/route`) con `costing: "motorcycle"`, `use_highways`, `use_tolls`, `alternates` e instrucciones en `es-ES`.
 - **Rutas (respaldo):** OSRM (`https://router.project-osrm.org/route/v1/driving`) si Valhalla falla o agota tiempo.
 - **Meteorología:** Open-Meteo (`https://api.open-meteo.com/v1/forecast`), petición única por lotes para todos los puntos de muestreo de todas las rutas candidatas, interpolando a la hora exacta estimada de paso (hasta 7 días).
-- **Geocodificación:** Buscador híbrido **CartoCiudad (IGN España)** para calles y portales exactos + **Photon** (`photon.komoot.io`) para localidades, puertos y direcciones internacionales (con `AbortController`, teclado y deduplicación).
+- **Geocodificación:** Buscador híbrido bilingüe **castellano / catalán** con **CartoCiudad (IGN España)** + **Photon** (`photon.komoot.io`), soporte de abreviaturas (`c/`, `pg.`, `pl.`, `pça.`, `rbla.`, `trav.`, `ptge.`, `av.`, `avgda.`) y apóstrofes (`d'`, `l'`).
 
 ## Estructura
 
@@ -25,7 +25,7 @@ PWA de planificación y navegación en moto con análisis de viento lateral, rac
 - `src/lib/weather.ts` — Muestreo de rutas por distancia/ETA, consulta por lotes a Open-Meteo y construcción de segmentos coloreados.
 - `src/lib/geocoding.ts` — Autocompletado y geocodificación inversa con Photon.
 - `src/lib/exportRoute.ts` — Enlaces a Google Maps (con waypoints intermedios), Waze, descarga GPX 1.1 y enlaces compartibles por URL.
-- `src/components/TopBar.tsx` — Barra superior fija con menú desplegable de perfil de rachas (`Prudente / Estándar / Experto`), frecuencia de indicadores en tramo (`Muy frecuente ~5 km` → `Frecuente ~12 km` → `Espaciada ~25 km` → `Solo alertas`) y selector de tema claro/oscuro (persistidos en `localStorage`).
+- `src/components/TopBar.tsx` — Barra superior fija con menú unificado de opciones: preferencias de ruta (`Sin autovías`, `Sin peajes`), perfil de rachas (`Prudente / Estándar / Experto`), frecuencia de indicadores en tramo (`Muy frecuente ~5 km` → `Frecuente ~12 km` → `Espaciada ~25 km` → `Solo alertas`) y apariencia (`Claro / Oscuro`), todo persistido en `localStorage`.
 - `src/components/MotoMap.tsx` — Mapa MapLibre, segmentos coloreados, flechas de viento con popups y seguimiento GPS en marcha.
 - `src/components/RoutePanel.tsx` — Buscador, opciones (sin autovías/peajes, hora de salida), comparador de rutas y acciones.
 - `src/components/NavigationOverlay.tsx` — HUD en marcha con GPS (`watchPosition`), modo Demo, Screen Wake Lock y avisos por voz (`speechSynthesis`).
