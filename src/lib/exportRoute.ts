@@ -1,4 +1,10 @@
-import type { AnalyzedRoute, Place, RoutePreferences } from '../types';
+import type {
+  AnalyzedRoute,
+  Place,
+  RoutePreferences,
+  TimeMode,
+  WindSensitivity,
+} from '../types';
 
 /**
  * Opens Google Maps with origin, destination, and up to 6 intermediate waypoints
@@ -64,7 +70,7 @@ ${pointsXml}
   URL.revokeObjectURL(url);
 }
 
-/** Builds a shareable URL preserving origin, destination, and route preferences */
+/** Builds a shareable URL preserving origin, destination, time mode, and route preferences */
 export function buildShareUrl(origin: Place, dest: Place, prefs: RoutePreferences): string {
   const url = new URL(window.location.href);
   url.searchParams.set('olat', origin.lat.toFixed(5));
@@ -75,6 +81,13 @@ export function buildShareUrl(origin: Place, dest: Place, prefs: RoutePreference
   url.searchParams.set('dname', dest.label);
   url.searchParams.set('nh', prefs.avoidHighways ? '1' : '0');
   url.searchParams.set('nt', prefs.avoidTolls ? '1' : '0');
+  url.searchParams.set('tm', prefs.timeMode);
+  if (prefs.timeMode !== 'now') {
+    url.searchParams.set('tt', prefs.targetTime);
+  } else {
+    url.searchParams.delete('tt');
+  }
+  url.searchParams.set('wp', prefs.windProfile);
   return url.toString();
 }
 
@@ -83,6 +96,9 @@ export function parseShareUrl(): {
   dest?: Place;
   avoidHighways?: boolean;
   avoidTolls?: boolean;
+  timeMode?: TimeMode;
+  targetTime?: string;
+  windProfile?: WindSensitivity;
 } {
   const params = new URLSearchParams(window.location.search);
   const olat = Number(params.get('olat'));
@@ -95,6 +111,9 @@ export function parseShareUrl(): {
     dest?: Place;
     avoidHighways?: boolean;
     avoidTolls?: boolean;
+    timeMode?: TimeMode;
+    targetTime?: string;
+    windProfile?: WindSensitivity;
   } = {};
 
   if (!Number.isNaN(olat) && !Number.isNaN(olon) && params.get('olat')) {
@@ -113,15 +132,30 @@ export function parseShareUrl(): {
   }
   if (params.has('nh')) result.avoidHighways = params.get('nh') === '1';
   if (params.has('nt')) result.avoidTolls = params.get('nt') === '1';
+
+  const tm = params.get('tm');
+  if (tm === 'now' || tm === 'depart_at' || tm === 'arrive_by') {
+    result.timeMode = tm;
+  }
+  const tt = params.get('tt');
+  if (tt) result.targetTime = tt;
+
+  const wp = params.get('wp');
+  if (wp === 'prudent' || wp === 'balanced' || wp === 'experienced') {
+    result.windProfile = wp;
+  }
+
   return result;
 }
 
 function slugify(s: string): string {
-  return s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 32) || 'ruta';
+  return (
+    s
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 32) || 'ruta'
+  );
 }

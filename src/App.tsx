@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
-import type { AnalyzedRoute, LatLng, Place, RoutePreferences, WindSample } from './types';
+import type {
+  AnalyzedRoute,
+  LatLng,
+  Place,
+  RoutePreferences,
+  WindSample,
+  WindSensitivity,
+} from './types';
 import { MotoMap, type RiderState } from './components/MotoMap';
 import { RoutePanel } from './components/RoutePanel';
 import { NavigationOverlay } from './components/NavigationOverlay';
 import { fetchCandidateRoutes } from './lib/routing';
-import { analyzeRoutesWithWeather } from './lib/weather';
+import { analyzeRoutesWithWeather, reEvaluateRoutesWithProfile } from './lib/weather';
 import { reverseGeocode } from './lib/geocoding';
 import { parseShareUrl } from './lib/exportRoute';
 
-function defaultDepartureTime(): string {
+function defaultTargetTime(): string {
   const d = new Date();
+  d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15 + 30);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
     d.getHours()
@@ -18,13 +26,16 @@ function defaultDepartureTime(): string {
 }
 
 export default function App() {
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  // Apple Maps frosted-glass aesthetic: crisp light theme by default, 1-tap dark switch
+  const [theme, setTheme] = useState<'dark' | 'light'>('light');
   const [origin, setOrigin] = useState<Place | null>(null);
   const [destination, setDestination] = useState<Place | null>(null);
   const [prefs, setPrefs] = useState<RoutePreferences>({
     avoidHighways: false,
     avoidTolls: false,
-    departureTime: defaultDepartureTime(),
+    timeMode: 'now',
+    targetTime: defaultTargetTime(),
+    windProfile: 'prudent',
   });
 
   const [routes, setRoutes] = useState<AnalyzedRoute[]>([]);
@@ -48,7 +59,7 @@ export default function App() {
         if (raw.length === 0) {
           throw new Error('No se encontró ninguna ruta transitable entre esos dos puntos.');
         }
-        const analyzed = await analyzeRoutesWithWeather(raw, routePrefs.departureTime);
+        const analyzed = await analyzeRoutesWithWeather(raw, routePrefs);
         setRoutes(analyzed);
         setSelectedRouteId(analyzed[0]?.id ?? null);
         setFocusSample(null);
@@ -73,7 +84,9 @@ export default function App() {
       const nextPrefs: RoutePreferences = {
         avoidHighways: shared.avoidHighways ?? false,
         avoidTolls: shared.avoidTolls ?? false,
-        departureTime: defaultDepartureTime(),
+        timeMode: shared.timeMode ?? 'now',
+        targetTime: shared.targetTime ?? defaultTargetTime(),
+        windProfile: shared.windProfile ?? 'prudent',
       };
       setPrefs(nextPrefs);
       if (shared.origin) setOrigin(shared.origin);
@@ -83,6 +96,16 @@ export default function App() {
       }
     }
   }, [calculate]);
+
+  // Changing wind sensitivity re-scores routes instantaneously with zero extra API calls
+  const handleChangeWindProfile = useCallback((profile: WindSensitivity) => {
+    setPrefs((prev) => ({ ...prev, windProfile: profile }));
+    setRoutes((prevRoutes) => {
+      if (prevRoutes.length === 0) return prevRoutes;
+      const updated = reEvaluateRoutesWithProfile(prevRoutes, profile);
+      return updated;
+    });
+  }, []);
 
   const handleRequestMyLocation = useCallback(() => {
     if (!('geolocation' in navigator)) {
@@ -113,7 +136,6 @@ export default function App() {
     );
   }, [destination, prefs, calculate]);
 
-  // Clicking on the map sets destination (or origin first if origin isn't set yet)
   const handleMapClick = useCallback(
     async (coord: LatLng) => {
       const place = await reverseGeocode(coord);
@@ -136,10 +158,19 @@ export default function App() {
     calculate(destination, origin, prefs);
   };
 
+  const isDark = theme === 'dark';
   const selectedRoute = routes.find((r) => r.id === selectedRouteId) ?? routes[0] ?? null;
 
+  const floatingGlass = isDark
+    ? 'border-white/14 bg-slate-900/78 text-slate-100 shadow-[0_10px_30px_rgba(0,0,0,0.45)]'
+    : 'border-white/75 bg-white/80 text-slate-800 shadow-[0_10px_30px_rgba(15,23,42,0.14)]';
+
   return (
-    <div className="relative h-full w-full overflow-hidden bg-slate-950">
+    <div
+      className={`relative h-full w-full overflow-hidden ${
+        isDark ? 'theme-dark bg-slate-950' : 'theme-light bg-slate-100'
+      }`}
+    >
       <MotoMap
         theme={theme}
         origin={origin}
@@ -153,30 +184,31 @@ export default function App() {
         riderState={riderState}
       />
 
-      {/* Floating top controls when planning (Theme toggle + Wind Legend) */}
+      {/* Floating Apple-style translucent controls (Theme + Risk Legend) */}
       {!navigating && (
         <div className="pointer-events-none fixed right-14 top-3 z-10 flex flex-col items-end gap-2">
           <div className="pointer-events-auto flex items-center gap-2">
             <button
               type="button"
               onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-              title={theme === 'dark' ? 'Cambiar a mapa claro (sol)' : 'Cambiar a mapa oscuro'}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-950/90 px-3 py-2 text-xs font-semibold text-slate-100 shadow-lg backdrop-blur hover:border-sky-500"
+              title={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              className={`flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold backdrop-blur-2xl backdrop-saturate-150 transition-all hover:scale-[1.02] ${floatingGlass}`}
             >
-              {theme === 'dark' ? (
+              {isDark ? (
                 <>
-                  <Sun className="h-3.5 w-3.5 text-amber-400" /> Día
+                  <Sun className="h-3.5 w-3.5 text-amber-400" /> Claro
                 </>
               ) : (
                 <>
-                  <Moon className="h-3.5 w-3.5 text-sky-400" /> Noche
+                  <Moon className="h-3.5 w-3.5 text-sky-500" /> Oscuro
                 </>
               )}
             </button>
           </div>
 
-          {/* Wind risk legend */}
-          <div className="pointer-events-auto hidden sm:flex items-center gap-2.5 rounded-xl border border-slate-700/80 bg-slate-950/88 px-3 py-1.5 text-[11px] font-medium text-slate-200 shadow-lg backdrop-blur">
+          <div
+            className={`pointer-events-auto hidden sm:flex items-center gap-2.5 rounded-full border px-3.5 py-1.5 text-[11px] font-semibold backdrop-blur-2xl backdrop-saturate-150 ${floatingGlass}`}
+          >
             <span className="flex items-center gap-1">
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Favorable
             </span>
@@ -195,7 +227,9 @@ export default function App() {
 
       {/* Map tap helper toast */}
       {mapTip && !navigating && (
-        <div className="fixed left-1/2 top-4 z-30 -translate-x-1/2 rounded-full border border-sky-500/50 bg-slate-950/95 px-4 py-2 text-xs font-semibold text-sky-200 shadow-xl backdrop-blur">
+        <div
+          className={`fixed left-1/2 top-4 z-30 -translate-x-1/2 rounded-full border px-4 py-2 text-xs font-semibold backdrop-blur-2xl ${floatingGlass}`}
+        >
           {mapTip}
         </div>
       )}
@@ -203,6 +237,7 @@ export default function App() {
       {/* Planner Panel vs Live Navigation HUD */}
       {!navigating ? (
         <RoutePanel
+          theme={theme}
           origin={origin}
           destination={destination}
           prefs={prefs}
@@ -217,6 +252,7 @@ export default function App() {
           onSwap={handleSwap}
           onRequestMyLocation={handleRequestMyLocation}
           onChangePrefs={setPrefs}
+          onChangeWindProfile={handleChangeWindProfile}
           onCalculate={() => {
             if (origin && destination) calculate(origin, destination, prefs);
           }}

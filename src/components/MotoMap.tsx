@@ -32,27 +32,32 @@ function getMapStyleUrl(theme: 'dark' | 'light'): string {
     : 'https://tiles.openfreemap.org/styles/liberty';
 }
 
-function buildWindMarkerElement(sample: WindSample): HTMLDivElement {
+function buildWindMarkerElement(sample: WindSample, theme: 'dark' | 'light'): HTMLDivElement {
+  const isDark = theme === 'dark';
   const color = RISK_COLORS[sample.riskLevel];
   const wrapper = document.createElement('div');
   wrapper.className = 'flex flex-col items-center cursor-pointer select-none group';
   wrapper.style.transform = 'translate(-50%, -50%)';
+
+  const circleBg = isDark ? 'rgba(15, 23, 42, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+  const labelBg = isDark ? 'rgba(15, 23, 42, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+  const labelText = isDark ? '#f8fafc' : '#0f172a';
 
   const circle = document.createElement('div');
   circle.style.cssText = `
     width: 30px;
     height: 30px;
     border-radius: 9999px;
-    background: rgba(15, 23, 42, 0.92);
+    background: ${circleBg};
+    backdrop-filter: blur(8px);
     border: 2px solid ${color};
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.28);
     transition: transform 0.15s ease;
   `;
 
-  // Arrow points in the direction the wind is BLOWING TOWARD (windToDeg)
   circle.innerHTML = `
     <svg width="16" height="16" viewBox="0 0 24 24" style="transform: rotate(${sample.windToDeg}deg);">
       <path d="M12 3l6 15-6-3.5L6 18 12 3z" fill="${color}" />
@@ -62,15 +67,16 @@ function buildWindMarkerElement(sample: WindSample): HTMLDivElement {
   const label = document.createElement('div');
   label.style.cssText = `
     margin-top: 2px;
-    padding: 1px 5px;
+    padding: 1px 6px;
     border-radius: 9999px;
-    background: rgba(15, 23, 42, 0.92);
+    background: ${labelBg};
     border: 1px solid ${color}88;
-    color: #f8fafc;
+    color: ${labelText};
     font-size: 10px;
     font-weight: 700;
-    line-height: 1.25;
+    line-height: 1.3;
     white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
   `;
   label.textContent = `${Math.round(sample.windGustKmh)} km/h`;
 
@@ -79,34 +85,40 @@ function buildWindMarkerElement(sample: WindSample): HTMLDivElement {
   return wrapper;
 }
 
-function buildWindPopupHtml(sample: WindSample): string {
+function buildWindPopupHtml(sample: WindSample, theme: 'dark' | 'light'): string {
+  const isDark = theme === 'dark';
   const color = RISK_COLORS[sample.riskLevel];
   const riskText = RISK_LABELS[sample.riskLevel];
   const weatherText = describeWeatherCode(sample.weatherCode);
 
+  const titleColor = isDark ? '#f8fafc' : '#0f172a';
+  const mutedColor = isDark ? '#94a3b8' : '#64748b';
+  const cardBg = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.05)';
+  const divider = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.1)';
+
   return `
-    <div style="min-width: 200px; font-size: 12px; line-height: 1.45;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px;">
-        <span style="font-weight:700; color:#f8fafc;">Km ${Math.round(sample.distanceFromStartKm)} · ${sample.etaLabel}</span>
-        <span style="padding:1px 7px; border-radius:999px; font-size:10px; font-weight:700; background:${color}22; color:${color}; border:1px solid ${color}66;">
+    <div style="min-width: 210px; font-size: 12px; line-height: 1.45;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:7px; gap:8px;">
+        <span style="font-weight:700; color:${titleColor};">Km ${Math.round(sample.distanceFromStartKm)} · ${sample.etaLabel}</span>
+        <span style="padding:1px 8px; border-radius:999px; font-size:10px; font-weight:700; background:${color}22; color:${color}; border:1px solid ${color}55;">
           ${riskText}
         </span>
       </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
-        <div style="background:rgba(30,41,59,0.85); padding:5px 7px; border-radius:8px;">
-          <div style="color:#94a3b8; font-size:10px;">Viento / Rachas</div>
-          <div style="font-weight:700; color:#f8fafc;">${Math.round(sample.windSpeedKmh)} / ${Math.round(sample.windGustKmh)} km/h</div>
-          <div style="color:#94a3b8; font-size:10px;">Desde ${compassLabel(sample.windFromDeg)}</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:7px;">
+        <div style="background:${cardBg}; padding:6px 8px; border-radius:10px;">
+          <div style="color:${mutedColor}; font-size:10px;">Viento / Rachas</div>
+          <div style="font-weight:700; color:${titleColor};">${Math.round(sample.windSpeedKmh)} / ${Math.round(sample.windGustKmh)} km/h</div>
+          <div style="color:${mutedColor}; font-size:10px;">Desde ${compassLabel(sample.windFromDeg)}</div>
         </div>
-        <div style="background:rgba(30,41,59,0.85); padding:5px 7px; border-radius:8px;">
-          <div style="color:#94a3b8; font-size:10px;">${sample.relativeWindLabel}</div>
+        <div style="background:${cardBg}; padding:6px 8px; border-radius:10px;">
+          <div style="color:${mutedColor}; font-size:10px;">${sample.relativeWindLabel}</div>
           <div style="font-weight:700; color:${color};">${Math.round(sample.crosswindGustKmh)} km/h lat.</div>
-          <div style="color:#94a3b8; font-size:10px;">Sostenido ${Math.round(sample.crosswindKmh)} km/h</div>
+          <div style="color:${mutedColor}; font-size:10px;">Sostenido ${Math.round(sample.crosswindKmh)} km/h</div>
         </div>
       </div>
-      <div style="display:flex; justify-content:space-between; color:#cbd5e1; font-size:11px; border-top:1px solid rgba(148,163,184,0.2); padding-top:5px;">
+      <div style="display:flex; justify-content:space-between; color:${mutedColor}; font-size:11px; border-top:1px solid ${divider}; padding-top:6px;">
         <span>${weatherText} · Lluvia ${sample.precipitationProb}%</span>
-        <span>${Math.round(sample.temperatureC)}°C (moto ${Math.round(sample.motoWindChillC)}°C)</span>
+        <span style="color:${titleColor}; font-weight:600;">${Math.round(sample.temperatureC)}°C (moto ${Math.round(sample.motoWindChillC)}°C)</span>
       </div>
     </div>
   `;
@@ -115,18 +127,18 @@ function buildWindPopupHtml(sample: WindSample): string {
 function buildPinElement(letter: 'A' | 'B', bg: string): HTMLDivElement {
   const el = document.createElement('div');
   el.style.cssText = `
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     border-radius: 9999px;
     background: ${bg};
     color: #ffffff;
     font-weight: 800;
     font-size: 13px;
-    border: 2.5px solid #ffffff;
+    border: 3px solid #ffffff;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.35);
   `;
   el.textContent = letter;
   return el;
@@ -168,7 +180,7 @@ export function MotoMap({
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: getMapStyleUrl(theme),
-      center: [-3.7038, 40.4168], // Spain center (Madrid)
+      center: [-3.7038, 40.4168],
       zoom: 6.2,
       attributionControl: { compact: true },
     });
@@ -181,7 +193,6 @@ export function MotoMap({
 
     map.on('click', (e: maplibregl.MapMouseEvent) => {
       if (navigatingRef.current) return;
-      // Ignore click if user clicked an alternative route layer
       const features = map.queryRenderedFeatures(e.point, {
         layers: map.getLayer('alt-routes-hit') ? ['alt-routes-hit'] : [],
       });
@@ -202,32 +213,11 @@ export function MotoMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Switch basemap theme cleanly (skip initial mount since map already loaded initial theme)
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    if (!themeInitializedRef.current) {
-      themeInitializedRef.current = true;
-      return;
-    }
-    styleReadyRef.current = false;
-    map.setStyle(getMapStyleUrl(theme));
-    const onStyleLoad = () => {
-      styleReadyRef.current = true;
-      renderRoutesRef.current(true);
-    };
-    map.once('style.load', onStyleLoad);
-    return () => {
-      map.off('style.load', onStyleLoad);
-    };
-  }, [theme]);
-
   // Draw route polylines & wind arrow markers
   const renderRoutesOnMap = (force = false) => {
     const map = mapRef.current;
     if (!map || (!force && !map.isStyleLoaded())) return;
 
-    // Clear existing wind markers
     markersRef.current.forEach((m) => m.remove());
     markersRef.current = [];
 
@@ -249,7 +239,6 @@ export function MotoMap({
     const selected = routes.find((r) => r.id === selectedRouteId) ?? routes[0];
     const alternatives = routes.filter((r) => r.id !== selected.id);
 
-    // 1. Unselected alternative routes (dashed, clickable)
     if (alternatives.length > 0) {
       map.addSource('alt-routes-src', {
         type: 'geojson',
@@ -288,13 +277,12 @@ export function MotoMap({
         paint: {
           'line-color': theme === 'dark' ? '#64748b' : '#475569',
           'line-width': 4.5,
-          'line-opacity': 0.65,
+          'line-opacity': 0.62,
           'line-dasharray': [2, 2],
         },
       });
     }
 
-    // 2. Selected route high-contrast casing
     map.addSource('selected-casing-src', {
       type: 'geojson',
       data: {
@@ -314,11 +302,10 @@ export function MotoMap({
       paint: {
         'line-color': theme === 'dark' ? '#020617' : '#ffffff',
         'line-width': 10,
-        'line-opacity': 0.9,
+        'line-opacity': 0.92,
       },
     });
 
-    // 3. Selected route colored wind-risk segments
     map.addSource('selected-route-src', {
       type: 'geojson',
       data: {
@@ -348,18 +335,17 @@ export function MotoMap({
       },
     });
 
-    // 4. Clean wind arrows along the route (skip endpoints if crowded, show up to ~9 crisp arrows)
     const samples = selected.samples;
     const stride = samples.length > 9 ? 2 : 1;
     samples.forEach((sample, idx) => {
       const isEndpoint = idx === 0 || idx === samples.length - 1;
       const isHighRisk = sample.riskLevel === 'high' || sample.riskLevel === 'danger';
       if (!isEndpoint && idx % stride !== 0 && !isHighRisk) return;
-      if (isEndpoint && samples.length > 3) return; // Origin/Dest pins sit at endpoints
+      if (isEndpoint && samples.length > 3) return;
 
-      const el = buildWindMarkerElement(sample);
-      const popup = new maplibregl.Popup({ offset: 18, maxWidth: '250px' }).setHTML(
-        buildWindPopupHtml(sample)
+      const el = buildWindMarkerElement(sample, theme);
+      const popup = new maplibregl.Popup({ offset: 18, maxWidth: '260px' }).setHTML(
+        buildWindPopupHtml(sample, theme)
       );
       const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
         .setLngLat([sample.lon, sample.lat])
@@ -368,13 +354,16 @@ export function MotoMap({
       markersRef.current.push(marker);
     });
 
-    // Fit map bounds once per new route calculation (not when navigating)
     const routeSetKey = routes.map((r) => `${r.id}:${r.distanceKm}`).join('|');
     if (!navigating && routeSetKey !== lastFittedRouteKeyRef.current) {
       lastFittedRouteKeyRef.current = routeSetKey;
       const bounds = new maplibregl.LngLatBounds();
       routes.forEach((r) => {
-        for (let i = 0; i < r.coordinates.length; i += Math.max(1, Math.floor(r.coordinates.length / 80))) {
+        for (
+          let i = 0;
+          i < r.coordinates.length;
+          i += Math.max(1, Math.floor(r.coordinates.length / 80))
+        ) {
           bounds.extend(r.coordinates[i]);
         }
         bounds.extend(r.coordinates[r.coordinates.length - 1]);
@@ -382,8 +371,8 @@ export function MotoMap({
       const isDesktop = window.innerWidth >= 768;
       map.fitBounds(bounds, {
         padding: isDesktop
-          ? { top: 70, bottom: 70, left: 450, right: 70 }
-          : { top: 70, bottom: 320, left: 45, right: 45 },
+          ? { top: 80, bottom: 80, left: 450, right: 80 }
+          : { top: 80, bottom: 340, left: 45, right: 45 },
         maxZoom: 13,
         duration: 650,
         pitch: 0,
@@ -395,10 +384,29 @@ export function MotoMap({
   const renderRoutesRef = useRef(renderRoutesOnMap);
   renderRoutesRef.current = renderRoutesOnMap;
 
+  // Switch basemap theme cleanly
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    // When exiting navigation mode, force re-fitting the route bounds
+    if (!themeInitializedRef.current) {
+      themeInitializedRef.current = true;
+      return;
+    }
+    styleReadyRef.current = false;
+    map.setStyle(getMapStyleUrl(theme));
+    const onStyleLoad = () => {
+      styleReadyRef.current = true;
+      renderRoutesRef.current(true);
+    };
+    map.once('style.load', onStyleLoad);
+    return () => {
+      map.off('style.load', onStyleLoad);
+    };
+  }, [theme]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
     if (prevNavigatingRef.current && !navigating) {
       lastFittedRouteKeyRef.current = '';
     }
@@ -412,7 +420,7 @@ export function MotoMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routes, selectedRouteId, navigating]);
 
-  // Origin & Destination markers
+  // Origin & Destination pins
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -436,7 +444,6 @@ export function MotoMap({
     }
   }, [origin, destination, routes.length]);
 
-  // Focus map when user taps a sample in the timeline
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !focusSample || navigating) return;
@@ -447,7 +454,7 @@ export function MotoMap({
     });
   }, [focusSample, navigating]);
 
-  // Live rider GPS puck & camera follow in navigation mode
+  // Live rider GPS puck & camera follow
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -486,7 +493,7 @@ export function MotoMap({
       bearing: riderState.heading ?? map.getBearing(),
       duration: 700,
     });
-  }, [navigating, riderState]);
+  }, [navigating, riderState, routes.length]);
 
   return <div ref={containerRef} className="h-full w-full" />;
 }

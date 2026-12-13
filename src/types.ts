@@ -6,13 +6,20 @@ export interface LatLng {
 export interface Place extends LatLng {
   label: string;
   subtitle?: string;
+  kind?: 'address' | 'street' | 'city' | 'poi';
 }
+
+export type TimeMode = 'now' | 'depart_at' | 'arrive_by';
+
+export type WindSensitivity = 'prudent' | 'balanced' | 'experienced';
 
 export interface RoutePreferences {
   avoidHighways: boolean;
   avoidTolls: boolean;
-  /** Local ISO string YYYY-MM-DDTHH:mm */
-  departureTime: string;
+  timeMode: TimeMode;
+  /** Local ISO string YYYY-MM-DDTHH:mm (used when timeMode !== 'now') */
+  targetTime: string;
+  windProfile: WindSensitivity;
 }
 
 export type RiskLevel = 'safe' | 'caution' | 'high' | 'danger';
@@ -92,6 +99,11 @@ export interface RouteSegment {
 
 export interface AnalyzedRoute extends RawRoute {
   name: string;
+  departureMs: number;
+  arrivalMs: number;
+  departureLabel: string;
+  arrivalLabel: string;
+  departureInPast: boolean;
   samples: WindSample[];
   segments: RouteSegment[];
   /** 0 (peligrosa) .. 100 (condiciones ideales en moto) */

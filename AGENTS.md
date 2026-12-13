@@ -5,7 +5,7 @@ PWA de planificación y navegación en moto con análisis de viento lateral, rac
 ## Stack
 
 - **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4 (`@tailwindcss/vite`).
-- **Mapa:** MapLibre GL JS con mapas vectoriales gratuitos de OpenFreeMap (sin API key; estilo `dark` por defecto + `liberty` para modo día con sol en manillar).
+- **Mapa:** MapLibre GL JS con mapas vectoriales gratuitos de OpenFreeMap (sin API key; estilo `liberty` por defecto + `dark` para modo oscuro, con interfaz translúcida estilo Apple Maps sincronizada con el tema).
 - **PWA:** `vite-plugin-pwa` (manifest + Service Worker con `autoUpdate`, `base: '/motoviento/'`).
 - **Tests:** Vitest (`npm test`).
 - **Despliegue:** GitHub Actions (`.github/workflows/deploy.yml`) hacia GitHub Pages en cada push a `main`.
@@ -15,7 +15,7 @@ PWA de planificación y navegación en moto con análisis de viento lateral, rac
 - **Rutas (principal):** Valhalla (`https://valhalla1.openstreetmap.de/route`) con `costing: "motorcycle"`, `use_highways`, `use_tolls`, `alternates` e instrucciones en `es-ES`.
 - **Rutas (respaldo):** OSRM (`https://router.project-osrm.org/route/v1/driving`) si Valhalla falla o agota tiempo.
 - **Meteorología:** Open-Meteo (`https://api.open-meteo.com/v1/forecast`), petición única por lotes para todos los puntos de muestreo de todas las rutas candidatas, interpolando a la hora exacta estimada de paso (hasta 7 días).
-- **Geocodificación:** Photon (`https://photon.komoot.io/api/` y `/reverse`).
+- **Geocodificación:** Buscador híbrido **CartoCiudad (IGN España)** para calles y portales exactos + **Photon** (`photon.komoot.io`) para localidades, puertos y direcciones internacionales (con `AbortController`, teclado y deduplicación).
 
 ## Estructura
 
