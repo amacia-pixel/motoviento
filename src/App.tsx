@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CloudRain, Pause, Play, X } from 'lucide-react';
 import type {
   AnalyzedRoute,
@@ -16,7 +16,13 @@ import { TopBar } from './components/TopBar';
 import { RoutePanel } from './components/RoutePanel';
 import { NavigationOverlay } from './components/NavigationOverlay';
 import { fetchCandidateRoutes } from './lib/routing';
-import { analyzeRoutesWithWeather, reEvaluateRoutesWithProfile } from './lib/weather';
+import {
+  analyzeFromWeatherBundle,
+  analyzeRoutesWithWeather,
+  computeDepartureWindows,
+  reEvaluateRoutesWithProfile,
+  type RouteWeatherBundle,
+} from './lib/weather';
 import { reverseGeocode } from './lib/geocoding';
 import { parseShareUrl } from './lib/exportRoute';
 import { fetchRadarFrames, formatRadarTime } from './lib/radar';
@@ -108,6 +114,7 @@ export default function App() {
   const [radarPlaying, setRadarPlaying] = useState<boolean>(false);
 
   const [routes, setRoutes] = useState<AnalyzedRoute[]>([]);
+  const [weatherBundle, setWeatherBundle] = useState<RouteWeatherBundle | null>(null);
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [focusSample, setFocusSample] = useState<WindSample | null>(null);
   const [loading, setLoading] = useState(false);
@@ -195,7 +202,8 @@ export default function App() {
         if (raw.length === 0) {
           throw new Error('No se encontró ninguna ruta transitable entre esos puntos.');
         }
-        const analyzed = await analyzeRoutesWithWeather(raw, routePrefs);
+        const { routes: analyzed, bundle } = await analyzeRoutesWithWeather(raw, routePrefs);
+        setWeatherBundle(bundle);
         setRoutes(analyzed);
         setSelectedRouteId(analyzed[0]?.id ?? null);
         setFocusSample(null);
@@ -384,6 +392,45 @@ export default function App() {
   };
 
   const selectedRoute = routes.find((r) => r.id === selectedRouteId) ?? routes[0] ?? null;
+
+  // Compute "¿A qué hora conviene salir?" strip from cached 7-day Open-Meteo bundle (0 extra API calls)
+  const departureWindows = useMemo(() => {
+    if (!weatherBundle || !selectedRoute) return [];
+    return computeDepartureWindows(
+      weatherBundle,
+      selectedRoute.id,
+      selectedRoute.departureMs,
+      prefs.windProfile
+    );
+  }, [weatherBundle, selectedRoute, prefs.windProfile]);
+
+  // Tapping a time window updates departure time & re-scores every route instantaneously
+  const handleSelectDepartureWindow = useCallback(
+    (departureMs: number) => {
+      const d = new Date(departureMs);
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const targetTime = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+        d.getHours()
+      )}:${pad(d.getMinutes())}`;
+      const nextPrefs: RoutePreferences = {
+        ...prefs,
+        timeMode: 'depart_at',
+        targetTime,
+      };
+      setPrefs(nextPrefs);
+      if (weatherBundle) {
+        const reanalyzed = analyzeFromWeatherBundle(weatherBundle, nextPrefs);
+        setRoutes(reanalyzed);
+        if (selectedRouteId && reanalyzed.some((r) => r.id === selectedRouteId)) {
+          setSelectedRouteId(selectedRouteId);
+        } else {
+          setSelectedRouteId(reanalyzed[0]?.id ?? null);
+        }
+      }
+    },
+    [prefs, weatherBundle, selectedRouteId]
+  );
+
   const activeRadarFrame =
     radarEnabled && radarFrames.length > 0
       ? radarFrames[Math.min(radarFrameIdx, radarFrames.length - 1)]
@@ -465,6 +512,7 @@ export default function App() {
           prefs={prefs}
           routes={routes}
           selectedRouteId={selectedRouteId}
+          departureWindows={departureWindows}
           favorites={favorites}
           recentRoutes={recentRoutes}
           panelHidden={panelHidden}
@@ -490,6 +538,7 @@ export default function App() {
             if (origin && destination) calculate(origin, destination, prefs, filledWaypoints);
           }}
           onSelectRoute={setSelectedRouteId}
+          onSelectDepartureWindow={handleSelectDepartureWindow}
           onFocusSample={setFocusSample}
           onStartNavigation={(sim) => {
             if (!selectedRoute) return;

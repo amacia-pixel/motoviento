@@ -1,5 +1,6 @@
 import type {
   AnalyzedRoute,
+  DepartureWindowSlot,
   RawRoute,
   RoutePreferences,
   RouteSegment,
@@ -17,7 +18,7 @@ import {
 
 const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
 
-interface OpenMeteoHourly {
+export interface OpenMeteoHourly {
   time: string[];
   temperature_2m: number[];
   apparent_temperature: number[];
@@ -29,21 +30,29 @@ interface OpenMeteoHourly {
   weather_code: number[];
 }
 
-interface OpenMeteoLocationResult {
+export interface OpenMeteoLocationResult {
   latitude: number;
   longitude: number;
   hourly: OpenMeteoHourly;
 }
 
-interface SampleAnchor {
-  routeIdx: number;
-  sampleIdx: number;
+interface SampleAnchorBase {
   coordIndex: number;
   distanceFromStartKm: number;
-  etaMs: number;
+  progress: number;
   lat: number;
   lon: number;
   roadBearingDeg: number;
+}
+
+/**
+ * Cached 7-day weather payload per candidate route so switching departure hours
+ * or wind sensitivity re-evaluates all routes in <5ms with ZERO extra API calls.
+ */
+export interface RouteWeatherBundle {
+  rawRoutes: RawRoute[];
+  anchorsByRoute: SampleAnchorBase[][];
+  weatherByRoute: OpenMeteoLocationResult[][];
 }
 
 export function resolveRouteSchedule(
@@ -72,7 +81,6 @@ export function resolveRouteSchedule(
     };
   }
 
-  // depart_at
   return {
     departureMs: targetMs,
     arrivalMs: targetMs + durationMs,
@@ -80,11 +88,7 @@ export function resolveRouteSchedule(
   };
 }
 
-function buildSampleAnchors(
-  route: RawRoute,
-  routeIdx: number,
-  departureMs: number
-): SampleAnchor[] {
+function buildSampleAnchorsBase(route: RawRoute): SampleAnchorBase[] {
   const coords = route.coordinates;
   if (coords.length < 2) return [];
 
@@ -98,7 +102,6 @@ function buildSampleAnchors(
   }
 
   const totalKm = Math.max(0.1, cumKm[cumKm.length - 1]);
-  // Dense enough (~5–8 km) to support "Muy frecuente" marker density while keeping Open-Meteo batched fast
   const targetSamples = Math.max(5, Math.min(20, Math.round(totalKm / 6) + 2));
   const stepKm = totalKm / (targetSamples - 1);
 
@@ -114,12 +117,9 @@ function buildSampleAnchors(
     chosenIndices.push(coords.length - 1);
   }
 
-  const totalDurationMs = route.durationMin * 60 * 1000;
-
-  return chosenIndices.map((coordIndex, sampleIdx) => {
+  return chosenIndices.map((coordIndex) => {
     const distKm = cumKm[coordIndex];
     const progress = distKm / totalKm;
-    const etaMs = departureMs + Math.round(progress * totalDurationMs);
 
     const lookBack = Math.max(0, coordIndex - 4);
     const lookAhead = Math.min(coords.length - 1, coordIndex + 4);
@@ -129,11 +129,9 @@ function buildSampleAnchors(
     );
 
     return {
-      routeIdx,
-      sampleIdx,
       coordIndex,
       distanceFromStartKm: Math.round(distKm * 10) / 10,
-      etaMs,
+      progress,
       lat: coords[coordIndex][1],
       lon: coords[coordIndex][0],
       roadBearingDeg,
@@ -210,6 +208,18 @@ export function formatTimeHHMM(ms: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+function formatDayTag(ms: number, nowMs: number): string {
+  const today = new Date(nowMs);
+  today.setHours(0, 0, 0, 0);
+  const target = new Date(ms);
+  target.setHours(0, 0, 0, 0);
+  const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  if (diffDays === 0) return 'Hoy';
+  if (diffDays === 1) return 'Mañana';
+  const days = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+  return `${days[target.getDay()]} ${target.getDate()}`;
+}
+
 function buildSegments(coordinates: [number, number][], samples: WindSample[]): RouteSegment[] {
   const segments: RouteSegment[] = [];
   for (let i = 0; i < samples.length; i++) {
@@ -262,149 +272,91 @@ function rankAndLabelRoutes(routes: AnalyzedRoute[]): AnalyzedRoute[] {
   return sorted;
 }
 
-/**
- * Re-scores already-fetched routes immediately when the user switches wind sensitivity preset
- * (zero extra API calls!).
- */
-export function reEvaluateRoutesWithProfile(
-  routes: AnalyzedRoute[],
+function evaluateSingleRouteAtDeparture(
+  route: RawRoute,
+  anchors: SampleAnchorBase[],
+  weatherList: OpenMeteoLocationResult[],
+  departureMs: number,
   profileId: WindSensitivity
-): AnalyzedRoute[] {
-  const updated = routes.map((route) => {
-    const samples: WindSample[] = route.samples.map((s) => {
-      const { riskLevel, riskScore } = evaluateSegmentRisk(
-        {
-          windSpeedKmh: s.windSpeedKmh,
-          windGustKmh: s.windGustKmh,
-          crosswindKmh: s.crosswindKmh,
-          crosswindGustKmh: s.crosswindGustKmh,
-          precipitationMm: s.precipitationMm,
-          weatherCode: s.weatherCode,
-        },
-        profileId
-      );
-      return { ...s, riskLevel, riskScore };
-    });
-
-    const segments = buildSegments(route.coordinates, samples);
-    const { safetyScore, overallRisk, warnings } = computeRouteSafety(samples, profileId);
-    return {
-      ...route,
-      samples,
-      segments,
-      safetyScore,
-      overallRisk,
-      warnings,
-    };
-  });
-
-  return rankAndLabelRoutes(updated);
-}
-
-/**
- * Enriches all candidate routes with real-time/forecast wind, gusts, crosswind,
- * rain and motorcycle wind chill at the exact ETA of every segment — supporting
- * "Salir ahora", "Salir a las..." and "Llegar antes de..." modes.
- */
-export async function analyzeRoutesWithWeather(
-  rawRoutes: RawRoute[],
-  prefs: Pick<RoutePreferences, 'timeMode' | 'targetTime' | 'windProfile'>
-): Promise<AnalyzedRoute[]> {
-  const nowMs = Date.now();
-  const schedules = rawRoutes.map((route) =>
-    resolveRouteSchedule(route.durationMin, prefs, nowMs)
+): WindSample[] {
+  const totalDurationMs = route.durationMin * 60 * 1000;
+  const avgSpeedKmh = Math.max(
+    40,
+    Math.min(110, (route.distanceKm / Math.max(1, route.durationMin)) * 60)
   );
-  const anchorsByRoute = rawRoutes.map((route, idx) =>
-    buildSampleAnchors(route, idx, schedules[idx].departureMs)
-  );
-  const allAnchors = anchorsByRoute.flat();
 
-  if (allAnchors.length === 0) return [];
-
-  const lats = allAnchors.map((a) => a.lat.toFixed(4)).join(',');
-  const lons = allAnchors.map((a) => a.lon.toFixed(4)).join(',');
-
-  const params = new URLSearchParams({
-    latitude: lats,
-    longitude: lons,
-    hourly:
-      'temperature_2m,apparent_temperature,precipitation_probability,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code',
-    wind_speed_unit: 'kmh',
-    forecast_days: '7',
-    timezone: 'auto',
-  });
-
-  const res = await fetch(`${OPEN_METEO_URL}?${params.toString()}`);
-  if (!res.ok) {
-    throw new Error(`Open-Meteo HTTP ${res.status}`);
-  }
-  const payload = (await res.json()) as OpenMeteoLocationResult | OpenMeteoLocationResult[];
-  const weatherList = Array.isArray(payload) ? payload : [payload];
-
-  let cursor = 0;
-  const analyzed: AnalyzedRoute[] = rawRoutes.map((route, routeIdx) => {
-    const anchors = anchorsByRoute[routeIdx];
-    const sched = schedules[routeIdx];
-    const avgSpeedKmh = Math.max(
-      40,
-      Math.min(110, (route.distanceKm / Math.max(1, route.durationMin)) * 60)
+  return anchors.map((anchor, sIdx) => {
+    const etaMs = departureMs + Math.round(anchor.progress * totalDurationMs);
+    const wData = weatherList[sIdx];
+    const w = interpolateHourly(wData.hourly, etaMs);
+    const rel = computeRelativeWind(
+      anchor.roadBearingDeg,
+      w.windSpeedKmh,
+      w.windGustKmh,
+      w.windDirectionDeg
     );
-
-    const samples: WindSample[] = anchors.map((anchor, sIdx) => {
-      const wData = weatherList[cursor++];
-      const w = interpolateHourly(wData.hourly, anchor.etaMs);
-      const rel = computeRelativeWind(
-        anchor.roadBearingDeg,
-        w.windSpeedKmh,
-        w.windGustKmh,
-        w.windDirectionDeg
-      );
-      const motoWindChillC = calcMotoWindChill(
-        w.temperatureC,
-        w.apparentTempC,
-        avgSpeedKmh,
-        rel.headwindKmh
-      );
-      const { riskLevel, riskScore } = evaluateSegmentRisk(
-        {
-          windSpeedKmh: w.windSpeedKmh,
-          windGustKmh: w.windGustKmh,
-          crosswindKmh: rel.crosswindKmh,
-          crosswindGustKmh: rel.crosswindGustKmh,
-          precipitationMm: w.precipitationMm,
-          weatherCode: w.weatherCode,
-        },
-        prefs.windProfile
-      );
-
-      return {
-        index: sIdx,
-        coordIndex: anchor.coordIndex,
-        distanceFromStartKm: anchor.distanceFromStartKm,
-        etaMs: anchor.etaMs,
-        etaLabel: formatTimeHHMM(anchor.etaMs),
-        lat: anchor.lat,
-        lon: anchor.lon,
-        roadBearingDeg: anchor.roadBearingDeg,
+    const motoWindChillC = calcMotoWindChill(
+      w.temperatureC,
+      w.apparentTempC,
+      avgSpeedKmh,
+      rel.headwindKmh
+    );
+    const { riskLevel, riskScore } = evaluateSegmentRisk(
+      {
         windSpeedKmh: w.windSpeedKmh,
         windGustKmh: w.windGustKmh,
-        windFromDeg: w.windDirectionDeg,
-        windToDeg: (w.windDirectionDeg + 180) % 360,
         crosswindKmh: rel.crosswindKmh,
         crosswindGustKmh: rel.crosswindGustKmh,
-        headwindKmh: rel.headwindKmh,
-        relativeWindLabel: rel.relativeWindLabel,
-        temperatureC: Math.round(w.temperatureC * 10) / 10,
-        apparentTempC: Math.round(w.apparentTempC * 10) / 10,
-        motoWindChillC,
         precipitationMm: w.precipitationMm,
-        precipitationProb: w.precipitationProb,
         weatherCode: w.weatherCode,
-        riskLevel,
-        riskScore,
-      };
-    });
+      },
+      profileId
+    );
 
+    return {
+      index: sIdx,
+      coordIndex: anchor.coordIndex,
+      distanceFromStartKm: anchor.distanceFromStartKm,
+      etaMs,
+      etaLabel: formatTimeHHMM(etaMs),
+      lat: anchor.lat,
+      lon: anchor.lon,
+      roadBearingDeg: anchor.roadBearingDeg,
+      windSpeedKmh: w.windSpeedKmh,
+      windGustKmh: w.windGustKmh,
+      windFromDeg: w.windDirectionDeg,
+      windToDeg: (w.windDirectionDeg + 180) % 360,
+      crosswindKmh: rel.crosswindKmh,
+      crosswindGustKmh: rel.crosswindGustKmh,
+      headwindKmh: rel.headwindKmh,
+      relativeWindLabel: rel.relativeWindLabel,
+      temperatureC: Math.round(w.temperatureC * 10) / 10,
+      apparentTempC: Math.round(w.apparentTempC * 10) / 10,
+      motoWindChillC,
+      precipitationMm: w.precipitationMm,
+      precipitationProb: w.precipitationProb,
+      weatherCode: w.weatherCode,
+      riskLevel,
+      riskScore,
+    };
+  });
+}
+
+/** Re-analyzes all routes synchronously from an already-fetched 7-day weather bundle (0 network calls). */
+export function analyzeFromWeatherBundle(
+  bundle: RouteWeatherBundle,
+  prefs: Pick<RoutePreferences, 'timeMode' | 'targetTime' | 'windProfile'>,
+  nowMs = Date.now()
+): AnalyzedRoute[] {
+  const analyzed: AnalyzedRoute[] = bundle.rawRoutes.map((route, routeIdx) => {
+    const sched = resolveRouteSchedule(route.durationMin, prefs, nowMs);
+    const samples = evaluateSingleRouteAtDeparture(
+      route,
+      bundle.anchorsByRoute[routeIdx],
+      bundle.weatherByRoute[routeIdx],
+      sched.departureMs,
+      prefs.windProfile
+    );
     const segments = buildSegments(route.coordinates, samples);
     const { safetyScore, overallRisk, warnings } = computeRouteSafety(samples, prefs.windProfile);
     const maxGustKmh = Math.max(...samples.map((s) => s.windGustKmh));
@@ -442,4 +394,183 @@ export async function analyzeRoutesWithWeather(
   });
 
   return rankAndLabelRoutes(analyzed);
+}
+
+/**
+ * Computes a strip of departure windows ("¿A qué hora conviene salir?") using the cached
+ * 7-day Open-Meteo bundle with ZERO extra network requests.
+ */
+export function computeDepartureWindows(
+  bundle: RouteWeatherBundle,
+  routeId: string | null,
+  activeDepartureMs: number,
+  profileId: WindSensitivity,
+  nowMs = Date.now()
+): DepartureWindowSlot[] {
+  const routeIdx = Math.max(
+    0,
+    routeId ? bundle.rawRoutes.findIndex((r) => r.id === routeId) : 0
+  );
+  const route = bundle.rawRoutes[routeIdx];
+  const anchors = bundle.anchorsByRoute[routeIdx];
+  const weather = bundle.weatherByRoute[routeIdx];
+  if (!route || !anchors || !weather || anchors.length === 0) return [];
+
+  // Determine candidate departure timestamps:
+  // - If activeDepartureMs is on a future day (> today), show every 2h from 07:00 to 21:00 on that day
+  // - If today, show next 12 slots every 2h starting from the current rounded hour (spans next 24h)
+  const todayStart = new Date(nowMs);
+  todayStart.setHours(0, 0, 0, 0);
+  const activeDayStart = new Date(activeDepartureMs);
+  activeDayStart.setHours(0, 0, 0, 0);
+
+  const slotTimesMs: number[] = [];
+  if (activeDayStart.getTime() > todayStart.getTime()) {
+    for (let h = 7; h <= 21; h += 2) {
+      const d = new Date(activeDayStart);
+      d.setHours(h, 0, 0, 0);
+      slotTimesMs.push(d.getTime());
+    }
+  } else {
+    const start = new Date(nowMs);
+    start.setMinutes(0, 0, 0);
+    // Start at current hour (or next hour if > 35m past the hour)
+    if (new Date(nowMs).getMinutes() > 35) {
+      start.setHours(start.getHours() + 1);
+    }
+    for (let i = 0; i < 12; i++) {
+      const d = new Date(start.getTime() + i * 2 * 60 * 60 * 1000);
+      slotTimesMs.push(d.getTime());
+    }
+  }
+
+  const slots: DepartureWindowSlot[] = slotTimesMs.map((depMs) => {
+    const samples = evaluateSingleRouteAtDeparture(route, anchors, weather, depMs, profileId);
+    const { safetyScore, overallRisk } = computeRouteSafety(samples, profileId);
+    const maxGustKmh = Math.round(Math.max(...samples.map((s) => s.windGustKmh)));
+    const maxCrosswindGustKmh = Math.round(Math.max(...samples.map((s) => s.crosswindGustKmh)));
+    const maxRainProb = Math.max(...samples.map((s) => s.precipitationProb));
+
+    return {
+      departureMs: depMs,
+      departureLabel: formatTimeHHMM(depMs),
+      dayTag: formatDayTag(depMs, nowMs),
+      safetyScore,
+      overallRisk,
+      maxCrosswindGustKmh,
+      maxGustKmh,
+      maxRainProb,
+      isBest: false,
+      isSelected: Math.abs(depMs - activeDepartureMs) < 60 * 60 * 1000,
+    };
+  });
+
+  if (slots.length > 0) {
+    const best = slots.reduce(
+      (b, s) =>
+        s.safetyScore > b.safetyScore ||
+        (s.safetyScore === b.safetyScore && s.maxCrosswindGustKmh < b.maxCrosswindGustKmh)
+          ? s
+          : b,
+      slots[0]
+    );
+    best.isBest = true;
+  }
+
+  return slots;
+}
+
+/**
+ * Re-scores already-fetched routes immediately when switching wind sensitivity preset.
+ */
+export function reEvaluateRoutesWithProfile(
+  routes: AnalyzedRoute[],
+  profileId: WindSensitivity
+): AnalyzedRoute[] {
+  const updated = routes.map((route) => {
+    const samples: WindSample[] = route.samples.map((s) => {
+      const { riskLevel, riskScore } = evaluateSegmentRisk(
+        {
+          windSpeedKmh: s.windSpeedKmh,
+          windGustKmh: s.windGustKmh,
+          crosswindKmh: s.crosswindKmh,
+          crosswindGustKmh: s.crosswindGustKmh,
+          precipitationMm: s.precipitationMm,
+          weatherCode: s.weatherCode,
+        },
+        profileId
+      );
+      return { ...s, riskLevel, riskScore };
+    });
+
+    const segments = buildSegments(route.coordinates, samples);
+    const { safetyScore, overallRisk, warnings } = computeRouteSafety(samples, profileId);
+    return {
+      ...route,
+      samples,
+      segments,
+      safetyScore,
+      overallRisk,
+      warnings,
+    };
+  });
+
+  return rankAndLabelRoutes(updated);
+}
+
+/**
+ * Fetches 7-day Open-Meteo hourly forecast for all candidate routes in a single batched call
+ * and returns both the analyzed routes AND the reusable weather bundle for instant time-window analysis.
+ */
+export async function analyzeRoutesWithWeather(
+  rawRoutes: RawRoute[],
+  prefs: Pick<RoutePreferences, 'timeMode' | 'targetTime' | 'windProfile'>
+): Promise<{ routes: AnalyzedRoute[]; bundle: RouteWeatherBundle }> {
+  const anchorsByRoute = rawRoutes.map((route) => buildSampleAnchorsBase(route));
+  const allAnchors = anchorsByRoute.flat();
+
+  if (allAnchors.length === 0) {
+    return {
+      routes: [],
+      bundle: { rawRoutes, anchorsByRoute, weatherByRoute: [] },
+    };
+  }
+
+  const lats = allAnchors.map((a) => a.lat.toFixed(4)).join(',');
+  const lons = allAnchors.map((a) => a.lon.toFixed(4)).join(',');
+
+  const params = new URLSearchParams({
+    latitude: lats,
+    longitude: lons,
+    hourly:
+      'temperature_2m,apparent_temperature,precipitation_probability,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code',
+    wind_speed_unit: 'kmh',
+    forecast_days: '7',
+    timezone: 'auto',
+  });
+
+  const res = await fetch(`${OPEN_METEO_URL}?${params.toString()}`);
+  if (!res.ok) {
+    throw new Error(`Open-Meteo HTTP ${res.status}`);
+  }
+  const payload = (await res.json()) as OpenMeteoLocationResult | OpenMeteoLocationResult[];
+  const weatherFlat = Array.isArray(payload) ? payload : [payload];
+
+  let cursor = 0;
+  const weatherByRoute = anchorsByRoute.map((anchors) => {
+    const slice = weatherFlat.slice(cursor, cursor + anchors.length);
+    cursor += anchors.length;
+    return slice;
+  });
+
+  const bundle: RouteWeatherBundle = {
+    rawRoutes,
+    anchorsByRoute,
+    weatherByRoute,
+  };
+
+  return {
+    routes: analyzeFromWeatherBundle(bundle, prefs),
+    bundle,
+  };
 }

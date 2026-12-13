@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import type {
   AnalyzedRoute,
+  DepartureWindowSlot,
   FavoritePlace,
   LatLng,
   Place,
@@ -56,6 +57,7 @@ interface RoutePanelProps {
   prefs: RoutePreferences;
   routes: AnalyzedRoute[];
   selectedRouteId: string | null;
+  departureWindows: DepartureWindowSlot[];
   favorites: FavoritePlace[];
   recentRoutes: RecentRoute[];
   panelHidden: boolean;
@@ -79,6 +81,7 @@ interface RoutePanelProps {
   onTogglePanelHidden: (hidden: boolean) => void;
   onCalculate: () => void;
   onSelectRoute: (id: string) => void;
+  onSelectDepartureWindow: (departureMs: number) => void;
   onFocusSample: (s: WindSample) => void;
   onStartNavigation: (simulate: boolean) => void;
 }
@@ -138,6 +141,7 @@ export function RoutePanel({
   prefs,
   routes,
   selectedRouteId,
+  departureWindows,
   favorites,
   recentRoutes,
   panelHidden,
@@ -161,6 +165,7 @@ export function RoutePanel({
   onTogglePanelHidden,
   onCalculate,
   onSelectRoute,
+  onSelectDepartureWindow,
   onFocusSample,
   onStartNavigation,
 }: RoutePanelProps) {
@@ -1260,6 +1265,107 @@ export function RoutePanel({
                 ))}
               </div>
             )}
+
+            {/* Best Departure Time Window Strip ("¿A qué hora conviene salir?") */}
+            {departureWindows.length > 0 && (() => {
+              const bestSlot = departureWindows.find((w) => w.isBest) ?? departureWindows[0];
+              return (
+                <div
+                  className="rounded-xl border p-2.5 space-y-2"
+                  style={{ borderColor: 'var(--line)', background: 'var(--surface-2)' }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="mv-etiqueta flex items-center gap-1.5">
+                      <Clock className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+                      ¿A qué hora conviene salir?
+                    </span>
+                    {bestSlot && (
+                      <span
+                        className="text-[10px] font-bold tabular-nums"
+                        style={{ color: RISK_COLORS[bestSlot.overallRisk] }}
+                      >
+                        Mejor: {bestSlot.dayTag} {bestSlot.departureLabel} ({bestSlot.safetyScore})
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex gap-1.5 overflow-x-auto pb-1 moto-scroll">
+                    {departureWindows.map((slot, idx) => {
+                      const col = RISK_COLORS[slot.overallRisk];
+                      const showDay =
+                        idx === 0 || departureWindows[idx - 1].dayTag !== slot.dayTag;
+                      const barHeightPct = Math.max(18, slot.safetyScore);
+                      return (
+                        <button
+                          key={slot.departureMs}
+                          type="button"
+                          onClick={() => onSelectDepartureWindow(slot.departureMs)}
+                          title={`Salir ${slot.dayTag} a las ${slot.departureLabel} · Puntuación ${slot.safetyScore}/100 · Rachas lat. ${slot.maxCrosswindGustKmh} km/h`}
+                          className="shrink-0 w-[56px] flex flex-col items-center rounded-lg border px-1.5 py-1.5 transition-all cursor-pointer"
+                          style={{
+                            borderColor: slot.isSelected ? 'var(--line-strong)' : 'var(--line)',
+                            borderWidth: slot.isSelected ? '1.5px' : '1px',
+                            background: slot.isSelected
+                              ? 'var(--surface-solid)'
+                              : 'var(--bg)',
+                          }}
+                        >
+                          <span
+                            className="h-3 text-[9px] font-bold uppercase tracking-wide leading-none"
+                            style={{ color: showDay ? 'var(--accent)' : 'transparent' }}
+                          >
+                            {showDay ? slot.dayTag : '.'}
+                          </span>
+                          <span className="text-[11px] font-extrabold tabular-nums">
+                            {slot.departureLabel}
+                          </span>
+
+                          {/* Editorial vertical score bar */}
+                          <div
+                            className="my-1.5 flex h-7 w-2.5 items-end overflow-hidden rounded-sm"
+                            style={{ background: 'var(--surface-2)' }}
+                          >
+                            <div
+                              className="w-full rounded-sm transition-all"
+                              style={{
+                                height: `${barHeightPct}%`,
+                                backgroundColor: col,
+                              }}
+                            />
+                          </div>
+
+                          <span
+                            className="text-[11px] font-black leading-none tabular-nums"
+                            style={{ color: col }}
+                          >
+                            {slot.safetyScore}
+                          </span>
+
+                          <div
+                            className="mt-0.5 flex items-center gap-0.5 text-[9px] tabular-nums"
+                            style={{ color: 'var(--ink-2)' }}
+                          >
+                            <span>{slot.maxCrosswindGustKmh}</span>
+                            {slot.maxRainProb >= 35 && (
+                              <CloudRain className="h-2.5 w-2.5 text-sky-600" />
+                            )}
+                          </div>
+
+                          {slot.isBest && (
+                            <span
+                              className="mt-0.5 rounded px-1 text-[8px] font-extrabold uppercase tracking-wider"
+                              style={{ background: 'rgba(30,110,67,0.16)', color: '#1e6e43' }}
+                            >
+                              Mejor
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             <div>
               <div className="mb-1.5 flex items-center justify-between">

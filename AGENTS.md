@@ -23,7 +23,7 @@ PWA de planificación y navegación en moto con análisis de viento lateral, rac
 - `src/types.ts` — Tipos de dominio (rutas, muestras de viento, segmentos y niveles de riesgo).
 - `src/lib/windPhysics.ts` — Física de viento relativo a la dirección de la carretera (lateral, en contra, a favor), sensación térmica en moto y puntuación de seguridad (`0..100`).
 - `src/lib/routing.ts` — Cliente Valhalla (perfil moto + comparativa rápida vs. secundarias) + fallback OSRM + decodificador de polilíneas y deduplicación.
-- `src/lib/weather.ts` — Muestreo de rutas por distancia/ETA, consulta por lotes a Open-Meteo y construcción de segmentos coloreados.
+- `src/lib/weather.ts` — Muestreo de rutas por distancia/ETA, consulta por lotes de 7 días a Open-Meteo, reanálisis local sin llamadas extra y cálculo de ventanas horarias («¿A qué hora conviene salir?»).
 - `src/lib/geocoding.ts` — Autocompletado y geocodificación inversa con Photon.
 - `src/lib/exportRoute.ts` — Enlaces a Google Maps (con waypoints intermedios), Waze, descarga GPX 1.1 y enlaces compartibles por URL.
 - `src/lib/radar.ts` — Cliente RainViewer (últimos 7 fotogramas de lluvia en vivo).

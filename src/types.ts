@@ -30,6 +30,19 @@ export interface RadarFrame {
   tileUrl: string;
 }
 
+export interface DepartureWindowSlot {
+  departureMs: number;
+  departureLabel: string;
+  dayTag: string;
+  safetyScore: number;
+  overallRisk: RiskLevel;
+  maxCrosswindGustKmh: number;
+  maxGustKmh: number;
+  maxRainProb: number;
+  isBest: boolean;
+  isSelected: boolean;
+}
+
 export type TimeMode = 'now' | 'depart_at' | 'arrive_by';
 
 export type WindSensitivity = 'prudent' | 'balanced' | 'experienced';

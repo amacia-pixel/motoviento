@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadCleanMapStyle } from './mapStyle';
 import { buildGoogleMapsUrl, buildShareUrl, parseShareUrl } from './exportRoute';
-import { reEvaluateRoutesWithProfile } from './weather';
+import {
+  analyzeFromWeatherBundle,
+  computeDepartureWindows,
+  reEvaluateRoutesWithProfile,
+  type RouteWeatherBundle,
+} from './weather';
 import {
   loadFavorites,
   loadRecentRoutes,
@@ -178,6 +183,75 @@ describe('weather.reEvaluateRoutesWithProfile', () => {
     expect(prudent.overallRisk).toBe('high');
     expect(experienced.overallRisk).toBe('caution');
     expect(experienced.safetyScore).toBeGreaterThan(prudent.safetyScore);
+  });
+
+  it('identifies the calmest departure window and re-analyzes synchronously from weather bundle', () => {
+    // 24 hours on 2026-12-15: calm at 09:00 (8 km/h), stormy at 13:00 (55 km/h gusts)
+    const times = Array.from({ length: 24 }, (_, h) => `2026-12-15T${String(h).padStart(2, '0')}:00`);
+    const gusts = times.map((_, h) => (h >= 12 && h <= 16 ? 55 : h >= 8 && h <= 10 ? 10 : 28));
+    const speeds = gusts.map((g) => Math.round(g * 0.65));
+
+    const locWeather = {
+      latitude: 41.3,
+      longitude: 2.0,
+      hourly: {
+        time: times,
+        temperature_2m: times.map(() => 15),
+        apparent_temperature: times.map(() => 14),
+        precipitation_probability: times.map(() => 0),
+        precipitation: times.map(() => 0),
+        wind_speed_10m: speeds,
+        wind_direction_10m: times.map(() => 90), // pure crosswind for North bearing
+        wind_gusts_10m: gusts,
+        weather_code: times.map(() => 0),
+      },
+    };
+
+    const bundle: RouteWeatherBundle = {
+      rawRoutes: [
+        {
+          id: 'r1',
+          provider: 'valhalla',
+          profileTag: 'Rápida',
+          avoidedHighways: false,
+          distanceKm: 60,
+          durationMin: 60,
+          coordinates: [
+            [2.0, 41.0],
+            [2.0, 41.5],
+          ],
+          maneuvers: [],
+        },
+      ],
+      anchorsByRoute: [
+        [
+          { coordIndex: 0, distanceFromStartKm: 0, progress: 0, lat: 41.0, lon: 2.0, roadBearingDeg: 0 },
+          { coordIndex: 1, distanceFromStartKm: 60, progress: 1, lat: 41.5, lon: 2.0, roadBearingDeg: 0 },
+        ],
+      ],
+      weatherByRoute: [[locWeather, locWeather]],
+    };
+
+    const nowMs = new Date('2026-12-14T20:00:00').getTime();
+    const activeDepMs = new Date('2026-12-15T13:00:00').getTime();
+    const windows = computeDepartureWindows(bundle, 'r1', activeDepMs, 'prudent', nowMs);
+
+    expect(windows.length).toBe(8); // 07:00 .. 21:00 every 2h
+    const best = windows.find((w) => w.isBest);
+    expect(best?.departureLabel).toBe('09:00');
+    expect(best!.safetyScore).toBeGreaterThan(85);
+
+    const slot13 = windows.find((w) => w.departureLabel === '13:00');
+    expect(slot13?.overallRisk).toBe('danger');
+
+    // Selecting 09:00 re-analyzes synchronously with high safety score
+    const reanalyzed = analyzeFromWeatherBundle(
+      bundle,
+      { timeMode: 'depart_at', targetTime: '2026-12-15T09:00', windProfile: 'prudent' },
+      nowMs
+    );
+    expect(reanalyzed[0].safetyScore).toBeGreaterThan(85);
+    expect(reanalyzed[0].departureLabel).toBe('09:00');
   });
 });
 
