@@ -58,26 +58,40 @@ interface ValhallaResponse {
   alternates?: Array<{ trip: ValhallaTrip }>;
 }
 
+/** Stitches all legs of a multi-waypoint Valhalla trip cleanly into one continuous route */
 function parseValhallaTrip(
   trip: ValhallaTrip,
   id: string,
   profileTag: string,
   avoidedHighways: boolean
 ): RawRoute {
-  const leg = trip.legs[0];
-  const coordinates = decodePolyline(leg.shape, 6);
-  const maneuvers: Maneuver[] = leg.maneuvers.map((m) => {
-    const idx = Math.min(m.begin_shape_index, coordinates.length - 1);
-    const [lon, lat] = coordinates[idx] ?? [0, 0];
-    return {
-      instruction: m.instruction,
-      distanceMeters: Math.round(m.length * 1000),
-      durationSeconds: Math.round(m.time),
-      location: { lat, lon },
-      shapeIndex: idx,
-      type: m.type,
-    };
-  });
+  const coordinates: [number, number][] = [];
+  const maneuvers: Maneuver[] = [];
+
+  for (let legIdx = 0; legIdx < trip.legs.length; legIdx++) {
+    const leg = trip.legs[legIdx];
+    const legCoords = decodePolyline(leg.shape, 6);
+    const offset = legIdx === 0 ? 0 : Math.max(0, coordinates.length - 1);
+
+    if (legIdx === 0) {
+      coordinates.push(...legCoords);
+    } else if (legCoords.length > 1) {
+      coordinates.push(...legCoords.slice(1));
+    }
+
+    for (const m of leg.maneuvers) {
+      const idx = Math.min(offset + m.begin_shape_index, Math.max(0, coordinates.length - 1));
+      const [lon, lat] = coordinates[idx] ?? [0, 0];
+      maneuvers.push({
+        instruction: m.instruction,
+        distanceMeters: Math.round(m.length * 1000),
+        durationSeconds: Math.round(m.time),
+        location: { lat, lon },
+        shapeIndex: idx,
+        type: m.type,
+      });
+    }
+  }
 
   return {
     id,
@@ -92,22 +106,27 @@ function parseValhallaTrip(
 }
 
 async function fetchValhallaVariant(
-  origin: LatLng,
-  destination: LatLng,
-  opts: { useHighways: number; useTolls: number; alternates: number; tag: string; avoidedHighways: boolean }
+  points: LatLng[],
+  opts: {
+    useHighways: number;
+    useTolls: number;
+    alternates: number;
+    tag: string;
+    avoidedHighways: boolean;
+  }
 ): Promise<RawRoute[]> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 14000);
+  const timeout = setTimeout(() => controller.abort(), 15000);
   try {
+    // Valhalla only supports alternates for 2-location trips
+    const effectiveAlternates = points.length === 2 ? opts.alternates : 0;
+
     const res = await fetch(VALHALLA_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
       body: JSON.stringify({
-        locations: [
-          { lat: origin.lat, lon: origin.lon },
-          { lat: destination.lat, lon: destination.lon },
-        ],
+        locations: points.map((p) => ({ lat: p.lat, lon: p.lon, type: 'break' })),
         costing: 'motorcycle',
         costing_options: {
           motorcycle: {
@@ -116,7 +135,7 @@ async function fetchValhallaVariant(
             use_trails: 0.0,
           },
         },
-        alternates: opts.alternates,
+        ...(effectiveAlternates > 0 ? { alternates: effectiveAlternates } : {}),
         directions_options: {
           units: 'kilometers',
           language: 'es-ES',
@@ -183,7 +202,7 @@ function formatOsrmStep(step: OsrmStep): string {
     straight: 'Sigue recto',
   };
   if (step.maneuver.type === 'depart') return `Inicia la ruta${road}`;
-  if (step.maneuver.type === 'arrive') return 'Has llegado a tu destino';
+  if (step.maneuver.type === 'arrive') return 'Has llegado a tu parada o destino';
   if (step.maneuver.type === 'roundabout' || step.maneuver.type === 'rotary') {
     return `Entra en la rotonda y continúa${road}`;
   }
@@ -191,14 +210,16 @@ function formatOsrmStep(step: OsrmStep): string {
   return `${base}${road}`;
 }
 
-async function fetchOsrmFallback(origin: LatLng, destination: LatLng): Promise<RawRoute[]> {
-  const url = `${OSRM_URL}/${origin.lon},${origin.lat};${destination.lon},${destination.lat}?alternatives=true&steps=true&overview=full&geometries=polyline`;
+async function fetchOsrmFallback(points: LatLng[]): Promise<RawRoute[]> {
+  const coordStr = points.map((p) => `${p.lon},${p.lat}`).join(';');
+  const allowAlts = points.length === 2 ? 'true' : 'false';
+  const url = `${OSRM_URL}/${coordStr}?alternatives=${allowAlts}&steps=true&overview=full&geometries=polyline`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`OSRM HTTP ${res.status}`);
   const data = (await res.json()) as OsrmResponse;
   return (data.routes || []).map((r, idx) => {
     const coordinates = decodePolyline(r.geometry, 5);
-    const steps = r.legs[0]?.steps ?? [];
+    const steps = r.legs.flatMap((l) => l.steps ?? []);
     const maneuvers: Maneuver[] = steps.map((s) => ({
       instruction: formatOsrmStep(s),
       distanceMeters: Math.round(s.distance),
@@ -237,7 +258,6 @@ function findNearestCoordIndex(coords: [number, number][], target: LatLng): numb
   return bestIdx;
 }
 
-/** Filters out near-duplicate routes by comparing midpoint separation & length */
 function deduplicateRoutes(routes: RawRoute[]): RawRoute[] {
   const unique: RawRoute[] = [];
   for (const r of routes) {
@@ -268,22 +288,22 @@ function deduplicateRoutes(routes: RawRoute[]): RawRoute[] {
 }
 
 /**
- * Fetches candidate motorcycle routes.
- * When highways are allowed, we query both standard motorcycle routes AND a
- * secondary-road variant in parallel so MotoViento can genuinely compare
- * highway vs. sheltered secondary roads against crosswinds!
+ * Fetches candidate motorcycle routes (supporting optional intermediate waypoints).
  */
 export async function fetchCandidateRoutes(
   origin: LatLng,
   destination: LatLng,
-  prefs: RoutePreferences
+  prefs: RoutePreferences,
+  waypoints: LatLng[] = []
 ): Promise<RawRoute[]> {
+  const points: LatLng[] = [origin, ...waypoints, destination];
+
   try {
     const requests: Promise<RawRoute[]>[] = [];
 
     if (prefs.avoidHighways) {
       requests.push(
-        fetchValhallaVariant(origin, destination, {
+        fetchValhallaVariant(points, {
           useHighways: 0.0,
           useTolls: prefs.avoidTolls ? 0.0 : 0.3,
           alternates: 2,
@@ -293,7 +313,7 @@ export async function fetchCandidateRoutes(
       );
     } else {
       requests.push(
-        fetchValhallaVariant(origin, destination, {
+        fetchValhallaVariant(points, {
           useHighways: 0.85,
           useTolls: prefs.avoidTolls ? 0.0 : 0.7,
           alternates: 2,
@@ -301,9 +321,8 @@ export async function fetchCandidateRoutes(
           avoidedHighways: false,
         })
       );
-      // Also fetch a sheltered secondary-road alternative to compare against crosswind
       requests.push(
-        fetchValhallaVariant(origin, destination, {
+        fetchValhallaVariant(points, {
           useHighways: 0.0,
           useTolls: 0.0,
           alternates: 0,
@@ -320,5 +339,5 @@ export async function fetchCandidateRoutes(
     console.warn('Valhalla routing failed, falling back to OSRM:', err);
   }
 
-  return deduplicateRoutes(await fetchOsrmFallback(origin, destination));
+  return deduplicateRoutes(await fetchOsrmFallback(points));
 }

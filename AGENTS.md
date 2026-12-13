@@ -15,6 +15,7 @@ PWA de planificación y navegación en moto con análisis de viento lateral, rac
 - **Rutas (principal):** Valhalla (`https://valhalla1.openstreetmap.de/route`) con `costing: "motorcycle"`, `use_highways`, `use_tolls`, `alternates` e instrucciones en `es-ES`.
 - **Rutas (respaldo):** OSRM (`https://router.project-osrm.org/route/v1/driving`) si Valhalla falla o agota tiempo.
 - **Meteorología:** Open-Meteo (`https://api.open-meteo.com/v1/forecast`), petición única por lotes para todos los puntos de muestreo de todas las rutas candidatas, interpolando a la hora exacta estimada de paso (hasta 7 días).
+- **Radar de lluvia:** RainViewer (`https://api.rainviewer.com/public/weather-maps.json`), tiles ráster gratuitos y animados debajo de la ruta (activables desde el menú superior).
 - **Geocodificación:** Buscador híbrido bilingüe **castellano / catalán** con **CartoCiudad (IGN España)** + **Photon** (`photon.komoot.io`), soporte de abreviaturas (`c/`, `pg.`, `pl.`, `pça.`, `rbla.`, `trav.`, `ptge.`, `av.`, `avgda.`) y apóstrofes (`d'`, `l'`).
 
 ## Estructura
@@ -25,7 +26,9 @@ PWA de planificación y navegación en moto con análisis de viento lateral, rac
 - `src/lib/weather.ts` — Muestreo de rutas por distancia/ETA, consulta por lotes a Open-Meteo y construcción de segmentos coloreados.
 - `src/lib/geocoding.ts` — Autocompletado y geocodificación inversa con Photon.
 - `src/lib/exportRoute.ts` — Enlaces a Google Maps (con waypoints intermedios), Waze, descarga GPX 1.1 y enlaces compartibles por URL.
-- `src/components/TopBar.tsx` — Barra superior fija con menú unificado de opciones: preferencias de ruta (`Sin autovías`, `Sin peajes`), perfil de rachas (`Prudente / Estándar / Experto`), frecuencia de indicadores en tramo (`Muy frecuente ~5 km` → `Frecuente ~12 km` → `Espaciada ~25 km` → `Solo alertas`) y apariencia (`Claro / Oscuro`), todo persistido en `localStorage`.
+- `src/lib/radar.ts` — Cliente RainViewer (últimos 7 fotogramas de lluvia en vivo).
+- `src/lib/storage.ts` — Persistencia local (`localStorage`) de lugares favoritos (`Casa`, `Trabajo`, personalizados) y rutas recientes.
+- `src/components/TopBar.tsx` — Barra superior fija con menú unificado de opciones: preferencias de ruta (`Sin autovías`, `Sin peajes`), perfil de rachas (`Prudente / Estándar / Experto`), frecuencia de indicadores en tramo, radar de lluvia en vivo y apariencia (`Claro / Oscuro`), todo persistido en `localStorage`.
 - `src/components/MotoMap.tsx` — Mapa MapLibre, segmentos coloreados, flechas de viento con popups y seguimiento GPS en marcha.
 - `src/components/RoutePanel.tsx` — Buscador, opciones (sin autovías/peajes, hora de salida), comparador de rutas y acciones.
 - `src/components/NavigationOverlay.tsx` — HUD en marcha con GPS (`watchPosition`), modo Demo, Screen Wake Lock y avisos por voz (`speechSynthesis`).

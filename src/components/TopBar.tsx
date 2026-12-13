@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
+  CloudRain,
   Gauge,
   MapPin,
   Moon,
@@ -17,11 +18,13 @@ interface TopBarProps {
   theme: 'dark' | 'light';
   avoidHighways: boolean;
   avoidTolls: boolean;
+  radarEnabled: boolean;
   windProfile: WindSensitivity;
   windDensity: WindMarkerDensity;
   onChangeTheme: (theme: 'dark' | 'light') => void;
   onToggleAvoidHighways: () => void;
   onToggleAvoidTolls: () => void;
+  onToggleRadar: () => void;
   onChangeWindProfile: (profile: WindSensitivity) => void;
   onChangeWindDensity: (density: WindMarkerDensity) => void;
 }
@@ -30,11 +33,13 @@ export function TopBar({
   theme,
   avoidHighways,
   avoidTolls,
+  radarEnabled,
   windProfile,
   windDensity,
   onChangeTheme,
   onToggleAvoidHighways,
   onToggleAvoidTolls,
+  onToggleRadar,
   onChangeWindProfile,
   onChangeWindDensity,
 }: TopBarProps) {
@@ -119,6 +124,12 @@ export function TopBar({
             <span className="whitespace-nowrap">
               {activeProfile.label} · {activeDensity.shortLabel}
             </span>
+            {radarEnabled && (
+              <span
+                className="h-2 w-2 rounded-full bg-sky-500 shrink-0"
+                title="Radar de lluvia activo"
+              />
+            )}
             {activeRoadCount > 0 && (
               <span
                 className="rounded px-1.5 py-0.5 text-[10px] font-extrabold leading-none"
@@ -303,14 +314,39 @@ export function TopBar({
                 </div>
               </div>
 
-              {/* Section 4: Apariencia (Modo claro / Modo oscuro) */}
-              <div className="space-y-2">
+              {/* Section 4: Radar de lluvia y Apariencia */}
+              <div className="space-y-2.5">
                 <div
                   className="flex items-center justify-between border-b pb-1.5"
                   style={{ borderColor: 'var(--line)' }}
                 >
-                  <span className="mv-etiqueta">Apariencia del mapa</span>
+                  <span className="mv-etiqueta">Mapa y capas</span>
                 </div>
+
+                <button
+                  type="button"
+                  aria-pressed={radarEnabled}
+                  onClick={onToggleRadar}
+                  className="flex w-full items-center justify-between rounded-lg border px-3 py-2 text-xs font-bold transition-colors cursor-pointer"
+                  style={{
+                    borderColor: radarEnabled ? 'var(--line-strong)' : 'var(--line)',
+                    background: radarEnabled ? 'var(--ink)' : 'transparent',
+                    color: radarEnabled ? 'var(--bg)' : 'var(--ink)',
+                  }}
+                >
+                  <span className="flex items-center gap-2">
+                    <CloudRain className="h-4 w-4 text-sky-500" />
+                    Radar de lluvia en vivo
+                  </span>
+                  {radarEnabled ? (
+                    <Check className="h-4 w-4 shrink-0" />
+                  ) : (
+                    <span className="text-[10px] font-semibold" style={{ color: 'var(--ink-2)' }}>
+                      RainViewer
+                    </span>
+                  )}
+                </button>
+
                 <div
                   className="grid grid-cols-2 gap-1 rounded-lg border p-0.5"
                   style={{ borderColor: 'var(--line)', background: 'var(--surface-2)' }}

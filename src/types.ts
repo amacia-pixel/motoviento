@@ -9,6 +9,27 @@ export interface Place extends LatLng {
   kind?: 'address' | 'street' | 'city' | 'poi';
 }
 
+export interface FavoritePlace {
+  id: string;
+  name: string;
+  preset: 'home' | 'work' | 'custom';
+  place: Place;
+}
+
+export interface RecentRoute {
+  id: string;
+  origin: Place;
+  destination: Place;
+  waypoints: Place[];
+  savedAt: number;
+}
+
+export interface RadarFrame {
+  time: number;
+  path: string;
+  tileUrl: string;
+}
+
 export type TimeMode = 'now' | 'depart_at' | 'arrive_by';
 
 export type WindSensitivity = 'prudent' | 'balanced' | 'experienced';

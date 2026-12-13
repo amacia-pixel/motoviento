@@ -2,6 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadCleanMapStyle } from './mapStyle';
 import { buildGoogleMapsUrl, buildShareUrl, parseShareUrl } from './exportRoute';
 import { reEvaluateRoutesWithProfile } from './weather';
+import {
+  loadFavorites,
+  loadRecentRoutes,
+  recordRecentRoute,
+  removeFavorite,
+  removeRecentRoute,
+  saveFavorite,
+} from './storage';
 import type { AnalyzedRoute, Place, RoutePreferences, WindSample } from '../types';
 
 afterEach(() => {
@@ -79,7 +87,8 @@ describe('exportRoute & share URLs', () => {
         windProfile: 'prudent',
         windDensity: 'very_high',
       };
-      const share = buildShareUrl(origin, dest, prefs);
+      const stop: Place = { lat: 41.3462, lon: 1.6971, label: 'Vilafranca del Penedès' };
+      const share = buildShareUrl(origin, dest, prefs, [stop]);
       const parsedUrl = new URL(share);
       (globalThis as unknown as { window: { location: { href: string; search: string } } }).window.location.search =
         parsedUrl.search;
@@ -87,6 +96,8 @@ describe('exportRoute & share URLs', () => {
       const parsed = parseShareUrl();
       expect(parsed.origin?.label).toBe('Passeig de Gràcia 40');
       expect(parsed.dest?.label).toBe('Rambla Nova 20');
+      expect(parsed.waypoints?.length).toBe(1);
+      expect(parsed.waypoints?.[0].label).toBe('Vilafranca del Penedès');
       expect(parsed.avoidHighways).toBe(true);
       expect(parsed.avoidTolls).toBe(true);
       expect(parsed.timeMode).toBe('arrive_by');
@@ -167,5 +178,46 @@ describe('weather.reEvaluateRoutesWithProfile', () => {
     expect(prudent.overallRisk).toBe('high');
     expect(experienced.overallRisk).toBe('caution');
     expect(experienced.safetyScore).toBeGreaterThan(prudent.safetyScore);
+  });
+});
+
+describe('storage (favorites & recent routes)', () => {
+  it('saves, replaces preset home/work, deduplicates recent routes, and removes entries', () => {
+    const store = new Map<string, string>();
+    const originalLs = globalThis.localStorage;
+    (globalThis as unknown as { localStorage: Storage }).localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+      clear: () => store.clear(),
+      key: () => null,
+      length: 0,
+    };
+
+    try {
+      const home1: Place = { lat: 41.39, lon: 2.16, label: 'Carrer Balmes 50' };
+      const home2: Place = { lat: 41.40, lon: 2.17, label: 'Avinguda Diagonal 400' };
+      const work: Place = { lat: 41.12, lon: 1.24, label: 'Rambla Nova 20' };
+
+      saveFavorite({ id: 'h1', name: 'Casa', preset: 'home', place: home1 });
+      saveFavorite({ id: 'w1', name: 'Trabajo', preset: 'work', place: work });
+      // Replacing 'home' preset should keep only the newest Casa
+      const afterReplace = saveFavorite({ id: 'h2', name: 'Casa', preset: 'home', place: home2 });
+      expect(afterReplace.length).toBe(2);
+      expect(afterReplace[0].place.label).toBe('Avinguda Diagonal 400');
+
+      const afterRemoveFav = removeFavorite('w1');
+      expect(afterRemoveFav.length).toBe(1);
+      expect(loadFavorites().length).toBe(1);
+
+      recordRecentRoute(home2, work, []);
+      recordRecentRoute(home2, work, []); // duplicate should collapse to 1
+      const recents = loadRecentRoutes();
+      expect(recents.length).toBe(1);
+      const afterRemoveRec = removeRecentRoute(recents[0].id);
+      expect(afterRemoveRec.length).toBe(0);
+    } finally {
+      (globalThis as unknown as { localStorage: typeof originalLs }).localStorage = originalLs;
+    }
   });
 });

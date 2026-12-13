@@ -24,9 +24,12 @@ interface MotoMapProps {
   theme: 'dark' | 'light';
   origin: Place | null;
   destination: Place | null;
+  waypoints: Place[];
   routes: AnalyzedRoute[];
   selectedRouteId: string | null;
   windDensity: WindMarkerDensity;
+  radarTileUrl: string | null;
+  panelHidden: boolean;
   focusSample: WindSample | null;
   onSelectRoute: (routeId: string) => void;
   navigating: boolean;
@@ -131,23 +134,24 @@ function buildWindPopupHtml(sample: WindSample, theme: 'dark' | 'light'): string
   `;
 }
 
-function buildPinElement(letter: 'A' | 'B', bg: string): HTMLDivElement {
+function buildPinElement(label: string, bg: string, small = false): HTMLDivElement {
+  const size = small ? 26 : 32;
   const el = document.createElement('div');
   el.style.cssText = `
-    width: 32px;
-    height: 32px;
+    width: ${size}px;
+    height: ${size}px;
     border-radius: 9999px;
     background: ${bg};
     color: #ffffff;
     font-weight: 800;
-    font-size: 13px;
-    border: 3px solid #ffffff;
+    font-size: ${small ? 11 : 13}px;
+    border: 2.5px solid #ffffff;
     display: flex;
     align-items: center;
     justify-content: center;
     box-shadow: 0 6px 16px rgba(15, 23, 42, 0.35);
   `;
-  el.textContent = letter;
+  el.textContent = label;
   return el;
 }
 
@@ -155,9 +159,12 @@ export function MotoMap({
   theme,
   origin,
   destination,
+  waypoints,
   routes,
   selectedRouteId,
   windDensity,
+  radarTileUrl,
+  panelHidden,
   focusSample,
   onSelectRoute,
   navigating,
@@ -203,6 +210,7 @@ export function MotoMap({
       map.once('style.load', () => {
         styleReadyRef.current = true;
         renderRoutesRef.current(true);
+        renderRadarRef.current(true);
       });
       map.setStyle(cleanStyle);
     });
@@ -227,6 +235,46 @@ export function MotoMap({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Render live RainViewer precipitation radar layer beneath routes
+  const renderRadarOnMap = (force = false) => {
+    const map = mapRef.current;
+    if (!map || (!force && !map.isStyleLoaded())) return;
+
+    if (map.getLayer('rainviewer-radar-layer')) map.removeLayer('rainviewer-radar-layer');
+    if (map.getSource('rainviewer-radar-src')) map.removeSource('rainviewer-radar-src');
+
+    if (!radarTileUrl) return;
+
+    map.addSource('rainviewer-radar-src', {
+      type: 'raster',
+      tiles: [radarTileUrl],
+      tileSize: 256,
+      maxzoom: 7,
+    });
+
+    const beforeId = map.getLayer('alt-routes-hit')
+      ? 'alt-routes-hit'
+      : map.getLayer('selected-route-casing')
+        ? 'selected-route-casing'
+        : undefined;
+
+    map.addLayer(
+      {
+        id: 'rainviewer-radar-layer',
+        type: 'raster',
+        source: 'rainviewer-radar-src',
+        paint: {
+          'raster-opacity': theme === 'dark' ? 0.56 : 0.62,
+          'raster-fade-duration': 150,
+        },
+      },
+      beforeId
+    );
+  };
+
+  const renderRadarRef = useRef(renderRadarOnMap);
+  renderRadarRef.current = renderRadarOnMap;
 
   // Draw route polylines & wind arrow markers
   const renderRoutesOnMap = (force = false) => {
@@ -380,14 +428,16 @@ export function MotoMap({
       const isDesktop = window.innerWidth >= 768;
       map.fitBounds(bounds, {
         padding: isDesktop
-          ? { top: 96, bottom: 70, left: 450, right: 70 }
-          : { top: 88, bottom: 255, left: 36, right: 36 },
+          ? { top: 96, bottom: 70, left: panelHidden ? 70 : 450, right: 70 }
+          : { top: 88, bottom: panelHidden ? 90 : 255, left: 36, right: 36 },
         maxZoom: 13,
         duration: 650,
         pitch: 0,
         bearing: 0,
       });
     }
+    // Keep radar cleanly layered beneath routes whenever routes redraw
+    renderRadarRef.current(true);
   };
 
   const renderRoutesRef = useRef(renderRoutesOnMap);
@@ -408,6 +458,7 @@ export function MotoMap({
       map.once('style.load', () => {
         styleReadyRef.current = true;
         renderRoutesRef.current(true);
+        renderRadarRef.current(true);
       });
       map.setStyle(cleanStyle);
     });
@@ -432,7 +483,19 @@ export function MotoMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routes, selectedRouteId, windDensity, navigating]);
 
-  // Origin & Destination pins
+  // Update radar layer when toggled or animated
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (map.isStyleLoaded()) {
+      renderRadarOnMap();
+    } else {
+      map.once('load', () => renderRadarRef.current(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [radarTileUrl, theme]);
+
+  // Origin, Intermediate Waypoints & Destination pins
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -445,6 +508,14 @@ export function MotoMap({
         .addTo(map);
       pinMarkersRef.current.push(m);
     }
+    waypoints.forEach((wp, idx) => {
+      const m = new maplibregl.Marker({
+        element: buildPinElement(String(idx + 1), '#161614', true),
+      })
+        .setLngLat([wp.lon, wp.lat])
+        .addTo(map);
+      pinMarkersRef.current.push(m);
+    });
     if (destination) {
       const m = new maplibregl.Marker({ element: buildPinElement('B', '#b45309') })
         .setLngLat([destination.lon, destination.lat])
@@ -454,7 +525,7 @@ export function MotoMap({
     if (origin && !destination && routes.length === 0) {
       map.flyTo({ center: [origin.lon, origin.lat], zoom: 11, duration: 600 });
     }
-  }, [origin, destination, routes.length]);
+  }, [origin, destination, waypoints, routes.length]);
 
   useEffect(() => {
     const map = mapRef.current;
